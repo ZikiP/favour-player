@@ -24,6 +24,19 @@ class HighlightStore(context: Context) {
         }.getOrNull()
     }
 
+    /** 列出本机全部高光（含 atMs=0 的删除墓碑），供点同步时全量推给服务端。 */
+    fun all(): Map<String, Highlight> {
+        val out = HashMap<String, Highlight>()
+        for (key in prefs.all.keys) {
+            val raw = prefs.getString(key, null) ?: continue
+            runCatching {
+                val json = JSONObject(raw)
+                out[key] = Highlight(json.optLong("atMs"), json.optLong("clientUpdatedAt"))
+            }
+        }
+        return out
+    }
+
     fun save(workKey: String, atMs: Long, clientUpdatedAt: Long = System.currentTimeMillis()) {
         if (workKey.isBlank() || atMs <= 0L) return
         prefs.edit()

@@ -51,6 +51,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pullJob: Job? = null
     private var subtitleJob: Job? = null
+    private var highlightJob: Job? = null
     private var lastPullAttemptAt = 0L
 
     var state by mutableStateOf(LibraryUiState())
@@ -157,6 +158,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 // 快照拉完再顺带把服务端已共享的字幕落到本地：
                 // 手机上调好的偏移和样式，另一台设备点一次同步就都有了
                 syncSubtitles(config, pulled.snapshot)
+                // 高光同理：立即同步时把本机高光推上去、服务端更新的拉下来
+                syncHighlights(config, pulled.snapshot)
             }.onFailure { error ->
                 state = state.copy(
                     pulling = false,
@@ -190,6 +193,21 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 subtitlePulledCount = result.updated,
                 subtitleSyncedAt = System.currentTimeMillis(),
             )
+        }
+    }
+
+    /**
+     * 点同步时把高光做一次双向同步：本机全部推上去，服务端更新的拉下来。
+     * 服务端只回作品 hash，靠快照里的 workKey 反查，所以要在快照拉完后调用。
+     * 失败不影响收藏本身的同步结果。
+     */
+    private fun syncHighlights(config: PullConfig, snapshot: LibrarySnapshot) {
+        if (CleanMode.enabled) return
+        if (highlightJob?.isActive == true) return
+        highlightJob = viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { HighlightSync.syncAll(getApplication(), snapshot.items) }
+            }
         }
     }
 
