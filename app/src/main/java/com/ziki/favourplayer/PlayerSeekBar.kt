@@ -29,6 +29,7 @@ fun PlayerSeekBar(
     onScrub: (Long) -> Unit,
     onScrubEnd: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    highlightMs: Long? = null,
 ) {
     val fraction = if (durationMs > 0L) {
         (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
@@ -118,6 +119,16 @@ fun PlayerSeekBar(
                 size = Size(usable * fraction, trackHeight),
                 cornerRadius = CornerRadius(trackHeight / 2f),
             )
+
+            if (highlightMs != null && durationMs > 0L && highlightMs > 0L) {
+                val mark = left + usable * (highlightMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                drawRoundRect(
+                    color = PlayerColors.Success,
+                    topLeft = Offset(mark - 2.dp.toPx(), centerY - 7.dp.toPx()),
+                    size = Size(4.dp.toPx(), 14.dp.toPx()),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            }
 
             val centerX = left + usable * fraction
             drawCircle(

@@ -116,6 +116,21 @@ fun PlayerScreen(
     var subtitleStyle by remember { mutableStateOf(subtitleStyleStore.load(contentKey)) }
     var showSubtitleSettings by remember { mutableStateOf(false) }
 
+    // —— 高光时刻（按作品共享、跨设备同步）——
+    val highlightStore = remember { HighlightStore(context) }
+    val workKey = remember(stream.pageUrl) {
+        val items = SyncStore(context).loadCached()?.items.orEmpty()
+        val item = items.firstOrNull { it.url == stream.pageUrl }
+            ?: items.firstOrNull { it.url.substringBefore('?') == stream.pageUrl.substringBefore('?') }
+        item?.let { Versions.workKey(it).ifBlank { it.id } }
+            ?: Regex("""[A-Z][A-Z0-9]{1,9}-\d{2,5}""", RegexOption.IGNORE_CASE)
+                .find(stream.pageUrl)?.value?.uppercase().orEmpty()
+    }
+    var highlight by remember(workKey) {
+        mutableStateOf(if (CleanMode.enabled) null else highlightStore.get(workKey))
+    }
+    var showHighlightSettings by remember { mutableStateOf(false) }
+
     // —— 字幕跨设备共享（按作品）——
     // 干净模式跳过上传：避免把看过哪些片暴露到服务端。
 
@@ -447,6 +462,12 @@ fun PlayerScreen(
         player.setPlaybackSpeed(playerPrefs.defaultSpeed)
     }
 
+    LaunchedEffect(workKey) {
+        if (workKey.isBlank() || CleanMode.enabled) return@LaunchedEffect
+        withContext(Dispatchers.IO) { HighlightSync.reconcile(context, workKey) }
+        highlight = highlightStore.get(workKey)
+    }
+
     LaunchedEffect(contentKey) {
         if (contentKey.isBlank()) return@LaunchedEffect
 
@@ -519,6 +540,28 @@ fun PlayerScreen(
         touch()
     }
 
+    fun saveHighlight(atMs: Long) {
+        if (workKey.isBlank() || atMs <= 0L || CleanMode.enabled) return
+        val stamp = System.currentTimeMillis()
+        highlightStore.save(workKey, atMs, stamp)
+        highlight = highlightStore.get(workKey)
+        scope.launch {
+            withContext(Dispatchers.IO) { HighlightSync.push(context, workKey, atMs, stamp) }
+        }
+        Toast.makeText(context, "已记录高光 ${formatTime(atMs)}", Toast.LENGTH_SHORT).show()
+    }
+
+    fun removeHighlight() {
+        if (workKey.isBlank() || CleanMode.enabled) return
+        val stamp = System.currentTimeMillis()
+        highlightStore.clear(workKey, stamp)
+        highlight = null
+        scope.launch {
+            withContext(Dispatchers.IO) { HighlightSync.push(context, workKey, 0L, stamp) }
+        }
+        Toast.makeText(context, "已删除高光", Toast.LENGTH_SHORT).show()
+    }
+
     fun setSpeed(rate: Float) {
         playbackSpeed = rate
         player.setPlaybackSpeed(rate)
@@ -544,8 +587,8 @@ fun PlayerScreen(
         touch()
     }
 
-    LaunchedEffect(controlsVisible, interactionTick, isPlaying, locked, showSubtitleSettings) {
-        if (controlsVisible && isPlaying && !locked && !showSubtitleSettings) {
+    LaunchedEffect(controlsVisible, interactionTick, isPlaying, locked, showSubtitleSettings, showHighlightSettings) {
+        if (controlsVisible && isPlaying && !locked && !showSubtitleSettings && !showHighlightSettings) {
             delay(playerPrefs.autoHideMs.toLong())
             controlsVisible = false
         }
@@ -826,6 +869,26 @@ fun PlayerScreen(
                 qualities = qualities,
                 selectedHeight = selectedHeight,
                 subtitleActive = caption != null,
+                highlightAtMs = if (CleanMode.enabled) null else highlight?.atMs?.takeIf { it > 0L },
+                onHighlight = {
+                    val current = highlight
+                    if (CleanMode.enabled) {
+                        Toast.makeText(context, "干净模式下不使用高光", Toast.LENGTH_SHORT).show()
+                    } else if (current != null && current.atMs > 0L) {
+                        seekTo(current.atMs)
+                        player.play()
+                        Toast.makeText(context, "已跳转高光 ${formatTime(current.atMs)}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val at = player.currentPosition.coerceAtLeast(0L)
+                        if (at > 0L) saveHighlight(at)
+                        else Toast.makeText(context, "先播放到想记的位置", Toast.LENGTH_SHORT).show()
+                    }
+                    touch()
+                },
+                onOpenHighlightSettings = {
+                    showHighlightSettings = true
+                    touch()
+                },
                 onPickSubtitle = { subtitlePicker.launch(arrayOf("*/*")) },
                 onClearSubtitle = {
                     caption = null
@@ -902,6 +965,17 @@ fun PlayerScreen(
                 },
                 onBack = {
                     showSubtitleSettings = false
+                    touch()
+                },
+            )
+        }
+
+        if (showHighlightSettings) {
+            HighlightSettingsPage(
+                highlight = highlight,
+                onDelete = { removeHighlight() },
+                onBack = {
+                    showHighlightSettings = false
                     touch()
                 },
             )

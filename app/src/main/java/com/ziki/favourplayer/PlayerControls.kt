@@ -22,8 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -62,6 +64,9 @@ fun PlayerControls(
     qualities: List<QualityOption>,
     selectedHeight: Int,
     subtitleActive: Boolean,
+    highlightAtMs: Long? = null,
+    onHighlight: () -> Unit = {},
+    onOpenHighlightSettings: () -> Unit = {},
     onPickSubtitle: () -> Unit,
     onClearSubtitle: () -> Unit,
     onOpenSubtitleSettings: () -> Unit,
@@ -125,6 +130,8 @@ fun PlayerControls(
             Spacer(Modifier.width(6.dp))
             PlayerIconButton(Icons.Rounded.PictureInPicture, "画中画", onEnterPip)
             Spacer(Modifier.width(6.dp))
+            PlayerIconButton(Icons.Rounded.Settings, "高光设置", onOpenHighlightSettings)
+            Spacer(Modifier.width(6.dp))
             SubtitleButton(
                 active = subtitleActive,
                 onPick = onPickSubtitle,
@@ -161,6 +168,7 @@ fun PlayerControls(
                 onScrubStart = onSeekStart,
                 onScrub = onSeek,
                 onScrubEnd = onSeekEnd,
+                highlightMs = highlightAtMs,
             )
             Row(
                 modifier = Modifier
@@ -191,6 +199,12 @@ fun PlayerControls(
                 PlayerIconButton(Icons.Rounded.Replay10, "后退 10 秒", onSkipBack)
                 PlayPauseButton(isPlaying = isPlaying, onClick = onTogglePlay)
                 PlayerIconButton(Icons.Rounded.Forward10, "前进 10 秒", onSkipForward)
+                PlayerIconButton(
+                    Icons.Rounded.Lightbulb,
+                    if (highlightAtMs != null) "跳转到高光" else "记录当前位置为高光",
+                    onHighlight,
+                    tint = if (highlightAtMs != null) PlayerColors.Accent else Color.White,
+                )
                 Spacer(Modifier.weight(1f))
                 SpeedChip(current = speed, onSelected = onSpeedSelected)
                 QualityChip(
