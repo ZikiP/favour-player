@@ -47,19 +47,21 @@ import java.util.Locale
 @Composable
 fun SyncSettingsPage(
     state: LibraryUiState,
-    onSave: (String, String) -> String?,
-    onTest: (String, String) -> Unit,
+    onSave: (String, String, String) -> String?,
+    onTest: (String, String, String) -> Unit,
+    onScan: () -> Unit,
     onRules: () -> Unit,
     onCache: () -> Unit,
     onBack: () -> Unit,
 ) {
     var pullUrl by rememberSaveable { mutableStateOf(state.pullUrl) }
+    var lanUrl by rememberSaveable { mutableStateOf(state.lanUrl) }
     var pullToken by rememberSaveable { mutableStateOf(state.pullToken) }
     var pullTokenVisible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun save(close: Boolean) {
-        val message = onSave(pullUrl, pullToken)
+        val message = onSave(pullUrl, lanUrl, pullToken)
         if (message == null) {
             error = null
             if (close) onBack()
@@ -75,7 +77,7 @@ fun SyncSettingsPage(
         contentSpacing = 12,
     ) {
         Text(
-            text = "手机只需在拉取时开启 Tailscale，平时可完全离线浏览缓存。",
+            text = "在家只开 fclash 时填局域网地址，出门在外用外网地址；两个都填会自动选能连上的那个。平时可完全离线浏览缓存。",
             color = PlayerColors.Muted,
             fontSize = 12.5.sp,
         )
@@ -89,13 +91,51 @@ fun SyncSettingsPage(
                     value = pullUrl,
                     onValueChange = { pullUrl = it; error = null },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("服务地址") },
+                    label = { Text("外网地址（Tailscale）") },
                     placeholder = { Text("https://<主机>/favour") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     colors = fieldColors(),
                 )
+                OutlinedTextField(
+                    value = lanUrl,
+                    onValueChange = { lanUrl = it; error = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("局域网地址（在家时用）") },
+                    placeholder = { Text("http://192.168.1.10:8789") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    colors = fieldColors(),
+                    trailingIcon = {
+                        TextButton(
+                            onClick = onScan,
+                            enabled = !state.lanScanning,
+                        ) {
+                            Text(
+                                if (state.lanScanning) "扫描中…" else "自动发现",
+                                color = PlayerColors.Accent,
+                            )
+                        }
+                    },
+                )
+                state.lanScanHint?.let { hint ->
+                    Text(text = hint, color = PlayerColors.Faint, fontSize = 11.sp)
+                }
+                if (state.lanCandidates.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        state.lanCandidates.forEach { candidate ->
+                            TextButton(onClick = { lanUrl = candidate; error = null }) {
+                                Text(candidate, color = PlayerColors.Accent, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = pullToken,
                     onValueChange = { pullToken = it; error = null },
@@ -147,7 +187,7 @@ fun SyncSettingsPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(
-                        onClick = { onTest(pullUrl, pullToken) },
+                        onClick = { onTest(pullUrl, lanUrl, pullToken) },
                         enabled = !state.pullTesting && !state.pulling,
                     ) {
                         Text(
@@ -164,12 +204,13 @@ fun SyncSettingsPage(
                                 PlayerColors.Danger
                             },
                             fontSize = 12.sp,
+                            lineHeight = 17.sp,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
                 Text(
-                    text = "手机不能填 127.0.0.1；请填中间服务的 Tailscale HTTPS 地址（https://主机/favour，不含 /api/items）。地址和令牌与扩展「同步设置」一致。",
+                    text = "外网填 Tailscale 地址（https://主机/favour，不含 /api/items）；局域网填电脑的 http://IP:8789（在家只开 fclash 时走这条，需电脑开启局域网监听）。手机不能填 127.0.0.1。地址不含末尾斜杠，令牌与扩展「同步设置」一致。",
                     color = PlayerColors.Faint,
                     fontSize = 11.sp,
                 )

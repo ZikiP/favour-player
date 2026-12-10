@@ -20,11 +20,17 @@ data class LibraryUiState(
     val snapshot: LibrarySnapshot? = null,
     val lastReceivedAt: Long? = null,
     val pullUrl: String = "",
+    val lanUrl: String = "",
     val pullToken: String = "",
     val pulling: Boolean = false,
     val pullError: String? = null,
     val pullTesting: Boolean = false,
+    /** 最近一次测试连接的结果，两行：「外网 … / 局域网 …」 */
     val pullTestMessage: String? = null,
+    /** 局域网自动发现的候选地址 */
+    val lanCandidates: List<String> = emptyList(),
+    val lanScanning: Boolean = false,
+    val lanScanHint: String? = null,
     val pullTestOk: Boolean = false,
     val playback: Map<String, PlaybackProgress> = emptyMap(),
     /** 本机最近一次成功拉取的时刻（点同步成功就刷新，与数据是否变化无关） */
@@ -58,13 +64,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        val pull = store.loadPullConfig()
+        val pull = store.loadRawPullConfig()
         val cached = store.loadCached()
         val clean = CleanMode.enabled
         state = LibraryUiState(
             snapshot = if (clean) null else cached,
             lastReceivedAt = if (clean) null else cached?.updatedAt,
             pullUrl = pull.url,
+            lanUrl = pull.lanUrl,
             pullToken = pull.token,
             playback = if (clean) emptyMap() else playbackStore.all(),
             lastPulledAt = if (clean) null else store.loadLastPulledAt().takeIf { it > 0L },
@@ -109,6 +116,24 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         pullNow(auto = true)
+        scanLan()
+    }
+
+    /** 后台扫一次局域网，找到服务就填进候选列表（不自动覆盖用户已填的地址）。 */
+    fun scanLan() {
+        if (state.lanScanning) return
+        viewModelScope.launch {
+            state = state.copy(lanScanning = true, lanScanHint = "正在扫描局域网…")
+            val found = withContext(Dispatchers.IO) { LanDiscovery.discover() }
+            state = state.copy(
+                lanScanning = false,
+                lanCandidates = found,
+                lanScanHint = when {
+                    found.isEmpty() -> "没找到，可手动填写局域网地址"
+                    else -> "发现 ${found.size} 个，点选填入"
+                },
+            )
+        }
     }
 
     fun onForeground() {
@@ -130,8 +155,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val config = PullConfig(state.pullUrl, state.pullToken)
-        if (config.url.isBlank() || config.token.isBlank()) {
+        val config = PullConfig(state.pullUrl, state.pullToken, state.lanUrl)
+        if ((config.url.isBlank() && config.lanUrl.isBlank()) || config.token.isBlank()) {
             state = state.copy(pullError = "未配置中间服务")
             return
         }
@@ -140,7 +165,12 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         pullJob = viewModelScope.launch {
             state = state.copy(pulling = true, pullError = null)
             val result = runCatching {
-                withContext(Dispatchers.IO) { PullClient.pull(getApplication(), config) }
+                withContext(Dispatchers.IO) {
+                    // 同步前先刷新地址：在家只开 fclash 时探到局域网可达就走局域网，
+                    // 否则维持外网（Tailscale）地址。探测短超时且 30 秒内复用结果。
+                    SyncEndpoint.ensureFresh(config)
+                    PullClient.pull(getApplication(), SyncEndpoint.effective(config))
+                }
             }
             result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             result.onSuccess { pulled ->
@@ -211,10 +241,12 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun testPullConnection(urlText: String, tokenText: String) {
+    /** 分别探测外网与局域网，两行都显示；任一条通就算可用。 */
+    fun testPullConnection(urlText: String, lanText: String, tokenText: String) {
         val url = normalizePullUrl(urlText)
-        if (url == null) {
-            state = state.copy(pullTestOk = false, pullTestMessage = "请填写有效的中间服务地址")
+        val lanUrl = normalizePullUrl(lanText)
+        if (url == null && lanUrl == null) {
+            state = state.copy(pullTestOk = false, pullTestMessage = "请至少填写一个有效的中间服务地址")
             return
         }
         val token = tokenText.trim()
@@ -224,38 +256,47 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (state.pullTesting) return
 
-        val config = PullConfig(url, token)
         viewModelScope.launch {
-            state = state.copy(pullTesting = true, pullTestMessage = null)
-            val result = runCatching {
-                withContext(Dispatchers.IO) { PullClient.test(config) }
+            state = state.copy(pullTesting = true, pullTestMessage = "正在测试…")
+            val (wan, lan) = withContext(Dispatchers.IO) {
+                val wanResult = url?.let { runCatching { PullClient.test(PullConfig(it, token)) } }
+                val lanResult = lanUrl?.let { runCatching { PullClient.test(PullConfig(it, token)) } }
+                wanResult to lanResult
             }
-            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-            result.onSuccess {
-                state = state.copy(
-                    pullTesting = false,
-                    pullTestOk = true,
-                    pullTestMessage = "连接正常 · ${it.count} 条",
-                )
-            }.onFailure {
-                state = state.copy(
-                    pullTesting = false,
-                    pullTestOk = false,
-                    pullTestMessage = it.message ?: "测试失败",
-                )
+            fun line(label: String, result: Result<PullTestResult>?) = when {
+                result == null -> "$label：未填写"
+                result.isSuccess -> "$label：正常 · ${result.getOrNull()?.count} 条"
+                else -> "$label：${result.exceptionOrNull()?.message ?: "连不上"}"
             }
+            state = state.copy(
+                pullTesting = false,
+                pullTestOk = (wan?.isSuccess == true) || (lan?.isSuccess == true),
+                pullTestMessage = listOf(
+                    line("外网", wan),
+                    line("局域网", lan),
+                ).joinToString("\n"),
+            )
         }
     }
 
-    fun saveSyncSettings(pullUrlText: String, pullTokenText: String): String? {
+    fun saveSyncSettings(
+        pullUrlText: String,
+        lanUrlText: String,
+        pullTokenText: String,
+    ): String? {
         val pullUrl = normalizePullUrl(pullUrlText)
-            ?: return "请填写有效的中间服务地址（http/https）"
+        val lanUrl = if (lanUrlText.isBlank()) "" else normalizePullUrl(lanUrlText)
+            ?: return "局域网地址无效（应形如 http://192.168.1.10:8789）"
+        if (pullUrl == null && lanUrl.isBlank()) {
+            return "请填写有效的中间服务地址（http/https）"
+        }
         val pullToken = pullTokenText.trim()
         if (pullToken.isBlank()) return "请填写中间服务令牌"
 
-        store.savePullConfig(PullConfig(pullUrl, pullToken))
+        store.savePullConfig(PullConfig(pullUrl.orEmpty(), pullToken, lanUrl))
         state = state.copy(
-            pullUrl = pullUrl,
+            pullUrl = pullUrl.orEmpty(),
+            lanUrl = lanUrl,
             pullToken = pullToken,
             pullError = null,
             pullTesting = false,

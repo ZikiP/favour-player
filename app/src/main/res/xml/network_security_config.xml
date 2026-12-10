@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
+    <!--
+      局域网同步走 http://192.168.x.x:8789（Tailscale 地址仍是 https）。
+      Android 9+ 默认禁止明文 HTTP，这里必须放开：域名是动态的局域网 IP，
+      无法用 domain-config 逐个枚举，只能在 base-config 上放开。
+      其它请求（流媒体、封面）本来就是 https，不受影响。
+    -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

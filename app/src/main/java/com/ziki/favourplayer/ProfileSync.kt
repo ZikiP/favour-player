@@ -326,7 +326,7 @@ object ProfileClient {
     }
 
     private fun connectionMessage(error: java.io.IOException): String =
-        "连不上中间服务，检查 Tailscale 是否开启"
+        "连不上中间服务，检查局域网地址或 Tailscale 是否可用"
 }
 
 /**

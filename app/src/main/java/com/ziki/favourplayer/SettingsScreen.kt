@@ -68,8 +68,9 @@ fun SettingsScreen(
     state: LibraryUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onTest: (String, String) -> Unit,
-    onSaveSync: (String, String) -> String?,
+    onTest: (String, String, String) -> Unit,
+    onSaveSync: (String, String, String) -> String?,
+    onScanLan: () -> Unit,
     onManualPlay: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -264,6 +265,7 @@ fun SettingsScreen(
                 state = state,
                 onSave = onSaveSync,
                 onTest = onTest,
+                onScan = onScanLan,
                 onRules = {
                     showSync = false
                     showRules = true
@@ -328,11 +330,12 @@ fun SettingsScreen(
 private fun SyncCard(
     state: LibraryUiState,
     onRefresh: () -> Unit,
-    onTest: (String, String) -> Unit,
+    onTest: (String, String, String) -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val configured = state.pullUrl.isNotBlank() && state.pullToken.isNotBlank()
+    val configured = (state.pullUrl.isNotBlank() || state.lanUrl.isNotBlank()) &&
+        state.pullToken.isNotBlank()
     val statusColor = when {
         state.pullError != null -> PlayerColors.Danger
         state.pulling -> PlayerColors.Accent
@@ -433,7 +436,7 @@ private fun SyncCard(
             modifier = Modifier.padding(top = 4.dp),
         ) {
             TextButton(
-                onClick = { onTest(state.pullUrl, state.pullToken) },
+                onClick = { onTest(state.pullUrl, state.lanUrl, state.pullToken) },
                 enabled = configured,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
             ) {

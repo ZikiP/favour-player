@@ -6,8 +6,11 @@ import java.io.File
 import java.io.FileOutputStream
 
 data class PullConfig(
+    /** 外网（Tailscale）地址。设置页里显示为「外网地址」，永远不在运行时被改写。 */
     val url: String = "",
     val token: String = "",
+    /** 局域网地址，例如 http://192.168.1.23:8789。留空表示只用外网地址。 */
+    val lanUrl: String = "",
 )
 
 class SyncStore(context: Context) {
@@ -16,16 +19,26 @@ class SyncStore(context: Context) {
     private val prefs = appContext.getSharedPreferences("favour_receive", Context.MODE_PRIVATE)
     private val cacheFile = File(appContext.filesDir, "snapshot.json")
 
-    fun loadPullConfig(): PullConfig = PullConfig(
+    /** 设置页用：原始配置，url 始终是外网地址，不掺杂运行时选中的局域网地址。 */
+    fun loadRawPullConfig(): PullConfig = PullConfig(
         url = prefs.getString(KEY_PULL_URL, "").orEmpty().trim().trimEnd('/'),
         token = prefs.getString(KEY_PULL_TOKEN, "").orEmpty().trim(),
+        lanUrl = prefs.getString(KEY_LAN_URL, "").orEmpty().trim().trimEnd('/'),
     )
+
+    /**
+     * 同步链路用：url 已替换成当前可达的地址（局域网优先，外网兜底）。
+     * 收藏 / 字幕 / 高光 / 偏好全部走这里，不必各自判断在家还是在外。
+     */
+    fun loadPullConfig(): PullConfig = SyncEndpoint.effective(loadRawPullConfig())
 
     fun savePullConfig(config: PullConfig) {
         prefs.edit()
             .putString(KEY_PULL_URL, config.url.trim().trimEnd('/'))
             .putString(KEY_PULL_TOKEN, config.token.trim())
+            .putString(KEY_LAN_URL, config.lanUrl.trim().trimEnd('/'))
             .apply()
+        SyncEndpoint.invalidate()
     }
 
     /** 本机最近一次成功拉取的时刻；0 表示还没成功过 */
@@ -71,6 +84,7 @@ class SyncStore(context: Context) {
     companion object {
         private const val KEY_PULL_URL = "pull_url"
         private const val KEY_PULL_TOKEN = "pull_token"
+        private const val KEY_LAN_URL = "lan_url"
         private const val KEY_LAST_PULLED_AT = "last_pulled_at"
         private const val TAG = "FavourPlayer"
     }

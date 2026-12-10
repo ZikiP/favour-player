@@ -342,6 +342,7 @@ fun LibraryScreen(
             onRefresh = { viewModel.pullNow() },
             onTest = viewModel::testPullConnection,
             onSaveSync = viewModel::saveSyncSettings,
+            onScanLan = viewModel::scanLan,
             onManualPlay = { showManual = true },
         )
 

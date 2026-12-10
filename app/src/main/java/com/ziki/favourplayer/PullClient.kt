@@ -151,7 +151,7 @@ object PullClient {
 
     private fun connectionMessage(error: java.io.IOException): String = when (error) {
         is UnknownHostException, is ConnectException, is SocketTimeoutException ->
-            "无法连接中间服务，请确认 Tailscale 已开启"
+            "无法连接中间服务：在家请确认电脑已开局域网监听并填了局域网地址；外出请确认 Tailscale 已开启"
         else -> "拉取失败：${error.message ?: "网络异常"}"
     }
 }
