@@ -131,6 +131,19 @@ fun PlayerScreen(
     }
     var showHighlightSettings by remember { mutableStateOf(false) }
 
+    // —— 喜爱（和资料库/详情页共用同一份本地覆盖 + 服务端局部接口）——
+    val favoriteItemId = remember(stream.pageUrl) {
+        val items = SyncStore(context).loadCached()?.items.orEmpty()
+        val item = items.firstOrNull { it.url == stream.pageUrl }
+            ?: items.firstOrNull { it.url.substringBefore('?') == stream.pageUrl.substringBefore('?') }
+        item?.id
+    }
+    var favorite by remember(favoriteItemId) {
+        mutableStateOf(
+            favoriteItemId?.let { FavoriteActions.isFavorite(context, it) } ?: false,
+        )
+    }
+
     // —— 字幕跨设备共享（按作品）——
     // 干净模式跳过上传：避免把看过哪些片暴露到服务端。
 
@@ -869,6 +882,18 @@ fun PlayerScreen(
                 qualities = qualities,
                 selectedHeight = selectedHeight,
                 subtitleActive = caption != null,
+                favorite = favorite && !CleanMode.enabled,
+                onToggleFavorite = {
+                    val id = favoriteItemId
+                    if (CleanMode.enabled) {
+                        Toast.makeText(context, "干净模式下不记录喜爱", Toast.LENGTH_SHORT).show()
+                    } else if (id == null) {
+                        Toast.makeText(context, "这部作品不在收藏中，无法标记喜爱", Toast.LENGTH_SHORT).show()
+                    } else {
+                        favorite = FavoriteActions.toggle(context, id)
+                    }
+                    touch()
+                },
                 highlightAtMs = if (CleanMode.enabled) null else highlight?.atMs?.takeIf { it > 0L },
                 onHighlight = {
                     val current = highlight

@@ -85,6 +85,11 @@ object PullClient {
                 // 同一次「同步」里把本机偏好也推上去。
                 // 放在这里同步等完成，网页的「同步于」才会立刻变成当前时间。
                 runCatching { ProfileSync.upload(context) }
+                // 点爱心时先改本地、离线也能用；这里把还没推上去的变更补推。
+                // 用局部 PATCH，成功一条清一条，失败留着下次再试。
+                if (!cleanMode) {
+                    runCatching { FavoriteSync.push(context, config) }
+                }
                 return PullResult(saved, cleanMode)
             }
         } catch (error: PullException) {
@@ -153,6 +158,11 @@ object PullClient {
         is UnknownHostException, is ConnectException, is SocketTimeoutException ->
             "无法连接中间服务：在家请确认电脑已开局域网监听并填了局域网地址；外出请确认 Tailscale 已开启"
         else -> "拉取失败：${error.message ?: "网络异常"}"
+    }
+
+    internal fun connectionMessageForPush(error: java.io.IOException): String = when (error) {
+        is UnknownHostException, is ConnectException, is SocketTimeoutException -> connectionMessage(error)
+        else -> "推送喜爱失败：${error.message ?: "网络异常"}"
     }
 }
 

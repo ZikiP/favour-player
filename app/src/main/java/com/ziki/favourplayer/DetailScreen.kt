@@ -39,10 +39,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -393,16 +395,35 @@ private fun DetailHeading(
                 }
             }
         }
-        Text(
-            text = item.title.ifBlank { hostOf(item.url).ifBlank { item.url } },
-            color = PlayerColors.Text,
-            fontSize = 21.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = item.title.ifBlank { hostOf(item.url).ifBlank { item.url } },
+                color = PlayerColors.Text,
+                fontSize = 21.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            val favoriteContext = androidx.compose.ui.platform.LocalContext.current
+            IconButton(
+                onClick = { FavoriteActions.toggle(favoriteContext, item.id) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = if (item.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (item.favorite) "取消喜爱" else "加入喜爱",
+                    tint = if (item.favorite) PlayerColors.Fav else PlayerColors.Muted,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
         Text(
             text = meta.metaLine,
             color = PlayerColors.Muted,

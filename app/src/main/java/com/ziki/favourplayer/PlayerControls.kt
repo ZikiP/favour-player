@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Lock
@@ -64,6 +66,8 @@ fun PlayerControls(
     qualities: List<QualityOption>,
     selectedHeight: Int,
     subtitleActive: Boolean,
+    favorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     highlightAtMs: Long? = null,
     onHighlight: () -> Unit = {},
     onOpenHighlightSettings: () -> Unit = {},
@@ -127,6 +131,13 @@ fun PlayerControls(
                 }
             }
             PlayerIconButton(Icons.AutoMirrored.Rounded.OpenInNew, "打开原页", onOpenOriginal)
+            Spacer(Modifier.width(6.dp))
+            PlayerIconButton(
+                icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                label = if (favorite) "取消喜爱" else "加入喜爱",
+                onClick = onToggleFavorite,
+                tint = if (favorite) androidx.compose.ui.graphics.Color(0xFFFF6B9D) else androidx.compose.ui.graphics.Color.White,
+            )
             Spacer(Modifier.width(6.dp))
             PlayerIconButton(Icons.Rounded.PictureInPicture, "画中画", onEnterPip)
             Spacer(Modifier.width(6.dp))
