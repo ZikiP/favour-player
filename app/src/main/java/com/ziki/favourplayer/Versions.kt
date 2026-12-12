@@ -175,7 +175,27 @@ data class WorkGroup(
     val watched: Boolean get() = versions.any { it.watched }
     val createdAt: Long get() = versions.minOf { it.createdAt }
     val lastOpenedAt: Long get() = versions.maxOf { it.lastOpenedAt }
+    /** 播放次数按各版本相加，和喜爱/已看的聚合口径一致。 */
+    val openCount: Int get() = versions.sumOf { it.openCount }
+    /** 发行日期取首选版本；没有日期时为空字符串，排序时沉底。 */
+    val releaseDate: String get() = primary.extra("releaseDate")?.value.orEmpty().trim()
 }
+
+/** 作品级排序口径，列表与单测共用，避免两处 when 分支走偏。 */
+internal fun sortWorkGroups(groups: List<WorkGroup>, sort: LibrarySort): List<WorkGroup> =
+    when (sort) {
+        LibrarySort.Recent -> groups.sortedByDescending { it.createdAt }
+        LibrarySort.LastOpened -> groups.sortedByDescending { it.lastOpenedAt }
+        LibrarySort.Oldest -> groups.sortedBy { it.createdAt }
+        LibrarySort.Title -> groups.sortedBy { it.title.lowercase() }
+        LibrarySort.Released -> groups.sortedWith(
+            compareByDescending<WorkGroup> { it.releaseDate.takeIf { value -> value.isNotBlank() } }
+                .thenByDescending { it.createdAt },
+        )
+        LibrarySort.Plays -> groups.sortedWith(
+            compareByDescending<WorkGroup> { it.openCount }.thenByDescending { it.createdAt },
+        )
+    }
 
 /** 按作品分组，保持传入顺序（调用方负责排序） */
 fun groupItems(items: List<LibraryItem>): List<WorkGroup> {

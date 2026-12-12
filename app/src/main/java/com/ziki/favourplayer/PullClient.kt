@@ -89,6 +89,7 @@ object PullClient {
                 // 用局部 PATCH，成功一条清一条，失败留着下次再试。
                 if (!cleanMode) {
                     runCatching { FavoriteSync.push(context, config) }
+                    runCatching { OpenCountSync.push(context, config) }
                 }
                 return PullResult(saved, cleanMode)
             }

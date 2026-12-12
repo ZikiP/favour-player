@@ -125,11 +125,29 @@ class MainActivity : ComponentActivity() {
     private fun openPlayer(rawUrl: String, fromStart: Boolean) {
         val url = rawUrl.trim()
         if (url.isEmpty()) return
+        recordPlay(url)
         startActivity(
             Intent(this, PlayerActivity::class.java)
                 .putExtra(PlayerActivity.EXTRA_PAGE_URL, url)
                 .putExtra(PlayerActivity.EXTRA_FROM_START, fromStart),
         )
+    }
+
+    /**
+     * 点播放就 +1：卡片、详情、手动地址、外部唤起都走这个统一入口。
+     * 不在收藏里的地址不计；本地先落地，等下次同步把增量 PATCH 上去。
+     */
+    private fun recordPlay(url: String) {
+        val appContext = applicationContext
+        Thread {
+            runCatching {
+                val store = SyncStore(appContext)
+                val item = store.loadCached()?.items?.firstOrNull { it.url == url }
+                    ?: return@runCatching
+                OpenCountStore(appContext).record(item.id, item.openCount)
+                store.loadCached()?.let { SyncBus.publishSnapshot(it) }
+            }
+        }.start()
     }
 
     private fun sharedUrl(intent: Intent?): String? {

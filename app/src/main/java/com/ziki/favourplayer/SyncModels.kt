@@ -21,6 +21,8 @@ data class LibraryItem(
     val extras: List<LibraryExtra>,
     val cover: String,
     val createdAt: Long,
+    /** 本机点「播放」的累计次数，服务端按 PATCH 增量累加，跨设备共享。 */
+    val openCount: Int = 0,
 ) {
     // extras 通常是几条到十几条，associateBy 一次索引比反复 firstOrNull 更省。
     private val extraMap: Map<String, LibraryExtra> by lazy { extras.associateBy { it.key } }
@@ -106,6 +108,7 @@ object SnapshotParser {
                         favorite = obj.optBoolean("favorite"),
                         watched = obj.optBoolean("watched"),
                         lastOpenedAt = obj.optLong("lastOpenedAt"),
+                        openCount = obj.optInt("openCount").coerceAtLeast(0),
                         sourceName = obj.optJSONObject("source")?.optString("name").orEmpty(),
                         extras = obj.optJSONArray("extras").toExtras(),
                         cover = obj.optString("cover"),

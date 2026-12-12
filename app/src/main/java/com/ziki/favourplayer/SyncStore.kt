@@ -52,8 +52,8 @@ class SyncStore(context: Context) {
         if (!cacheFile.isFile) return null
         val parsed = runCatching { SnapshotParser.parse(cacheFile.readText()) }.getOrNull()
             ?: return null
-        // 叠加还没推上去的喜爱变更：点爱心后本地立刻生效，离线也能改。
-        return FavoriteStore(appContext).apply(parsed)
+        // 叠加还没推上去的本地变更：点爱心/播放后本地立刻生效，离线也能用。
+        return FavoriteStore(appContext).apply(OpenCountStore(appContext).apply(parsed))
     }
 
     @Throws(Exception::class)
@@ -61,7 +61,9 @@ class SyncStore(context: Context) {
         val snapshot = SnapshotParser.parse(raw)
         writeAtomically(raw)
         Log.i(TAG, "stored ${snapshot.items.size} items")
-        return FavoriteStore(appContext).apply(snapshot)
+        val counts = OpenCountStore(appContext)
+        counts.cleanup(snapshot)
+        return FavoriteStore(appContext).apply(counts.apply(snapshot))
     }
 
     /**

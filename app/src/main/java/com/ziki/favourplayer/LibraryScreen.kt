@@ -85,7 +85,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 private enum class LibraryTab { Library, Collections, Actresses, Favorites }
-private enum class LibrarySort { Recent, Oldest, Title, LastOpened }
+internal enum class LibrarySort { Recent, Oldest, Title, LastOpened, Released, Plays }
 
 private data class ActressStat(
     val key: String,
@@ -241,12 +241,7 @@ fun LibraryScreen(
         val grouped = groupItems(matched).let { list ->
             if (tab == LibraryTab.Favorites) list.filter { it.favorite } else list
         }
-        when (sort) {
-            LibrarySort.Recent -> grouped.sortedByDescending { it.createdAt }
-            LibrarySort.LastOpened -> grouped.sortedByDescending { it.lastOpenedAt }
-            LibrarySort.Oldest -> grouped.sortedBy { it.createdAt }
-            LibrarySort.Title -> grouped.sortedBy { it.title.lowercase() }
-        }
+        sortWorkGroups(grouped, sort)
     }
     val continueItems = remember(items, state.playback, tab, query, actressFilter, seriesFilter, genreFilter, onlyWithActress, unwatchedOnly) {
         if (tab != LibraryTab.Library ||
@@ -1407,6 +1402,13 @@ private fun filterAndSort(
         LibrarySort.LastOpened -> list.sortedByDescending { it.lastOpenedAt }
         LibrarySort.Oldest -> list.sortedBy { it.createdAt }
         LibrarySort.Title -> list.sortedBy { it.title.lowercase() }
+        LibrarySort.Released -> list.sortedWith(
+            compareByDescending<LibraryItem> { it.extra("releaseDate")?.value?.takeIf { value -> value.isNotBlank() } }
+                .thenByDescending { it.createdAt },
+        )
+        LibrarySort.Plays -> list.sortedWith(
+            compareByDescending<LibraryItem> { it.openCount }.thenByDescending { it.createdAt },
+        )
     }
 }
 
@@ -1496,6 +1498,16 @@ private fun FilterPage(
                     text = "标题",
                     active = sort == LibrarySort.Title,
                     onClick = { onSort(LibrarySort.Title) },
+                )
+                FavourChip(
+                    text = "发行时间",
+                    active = sort == LibrarySort.Released,
+                    onClick = { onSort(LibrarySort.Released) },
+                )
+                FavourChip(
+                    text = "播放次数",
+                    active = sort == LibrarySort.Plays,
+                    onClick = { onSort(LibrarySort.Plays) },
                 )
             }
 
