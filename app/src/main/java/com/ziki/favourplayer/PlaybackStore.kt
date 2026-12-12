@@ -55,10 +55,20 @@ class PlaybackStore(context: Context) {
 
     @Synchronized
     fun save(key: String, positionMs: Long, durationMs: Long) {
+        saveAt(key, positionMs, durationMs, System.currentTimeMillis())
+    }
+
+    /**
+     * 用服务端给的时间戳落地进度。跨设备续播拉到更新进度时用它写本地，
+     * 这样「继续观看」区按 updatedAt 排序和判定都跟远端一致。
+     * position<=0 或不可续播时清掉本地（看完/从头播）。
+     */
+    @Synchronized
+    fun saveAt(key: String, positionMs: Long, durationMs: Long, updatedAt: Long) {
         if (key.isBlank() || durationMs <= 0L) return
         val root = readRoot()
         val position = positionMs.coerceIn(0L, durationMs)
-        val progress = PlaybackProgress(position, durationMs, System.currentTimeMillis())
+        val progress = PlaybackProgress(position, durationMs, updatedAt)
         if (!progress.resumable) {
             root.remove(key)
         } else {
@@ -67,7 +77,7 @@ class PlaybackStore(context: Context) {
                 JSONObject()
                     .put("position", position)
                     .put("duration", durationMs)
-                    .put("updated", progress.updatedAt),
+                    .put("updated", updatedAt),
             )
             trim(root)
         }

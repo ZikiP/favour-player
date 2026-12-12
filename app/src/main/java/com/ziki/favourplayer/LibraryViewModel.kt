@@ -237,7 +237,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         highlightJob = viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 runCatching { HighlightSync.syncAll(getApplication(), snapshot.items) }
+                // 续播进度：本机推上去、服务端更新的拉回本地 PlaybackStore
+                runCatching { ProgressSync.syncAll(getApplication(), snapshot.items) }
             }
+            // 远端进度落地后刷新「继续观看」区
+            state = state.copy(playback = PlaybackStore(getApplication()).all())
         }
     }
 

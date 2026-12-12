@@ -325,6 +325,13 @@ fun PlayerScreen(
         }
     }
 
+    /** 把当前进度推给服务端；position=0 表示从头播/看完的清除标记。 */
+    fun pushProgress(positionMs: Long, durationMs: Long) {
+        if (workKey.isBlank() || CleanMode.enabled) return
+        val stamp = playbackStore.load(contentKey)?.updatedAt ?: System.currentTimeMillis()
+        ProgressSync.push(context, workKey, positionMs, durationMs, stamp)
+    }
+
     fun maybeResume() {
         if (resumed || player.playbackState != Player.STATE_READY) return
         resumed = true
@@ -332,7 +339,10 @@ fun PlayerScreen(
         if (value > 0L) durationMs = value
         if (CleanMode.enabled) return
         if (fromStart) {
+            val duration = player.duration.coerceAtLeast(0L)
             playbackStore.clear(contentKey)
+            // 用户明确从头播，也把服务端进度清掉
+            scope.launch(Dispatchers.IO) { pushProgress(0L, duration) }
         } else if (contentKey.isNotBlank()) {
             playbackStore.load(contentKey)?.let { saved ->
                 Log.i("FavourPlayer", "resume at ${saved.positionMs}")
@@ -391,7 +401,10 @@ fun PlayerScreen(
                     maybeResume()
                 }
                 if (state == Player.STATE_ENDED) {
+                    val duration = player.duration.coerceAtLeast(0L)
                     playbackStore.clear(contentKey)
+                    // 看完也推一条清除标记，别的设备就不会再跳到旧进度
+                    scope.launch(Dispatchers.IO) { pushProgress(0L, duration) }
                 }
             }
 
@@ -465,9 +478,23 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(player, contentKey) {
+        var ticks = 0
         while (true) {
             delay(5_000)
-            if (player.isPlaying) saveProgress()
+            if (player.isPlaying) {
+                saveProgress()
+                ticks += 1
+                // 每 20 秒把进度推一次，跨设备续播用；失败静默，本地仍在。
+                if (ticks % 4 == 0) {
+                    val duration = player.duration
+                    val position = player.currentPosition
+                    if (duration > 0L && position > 0L) {
+                        withContext(Dispatchers.IO) {
+                            pushProgress(position, duration)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -479,6 +506,21 @@ fun PlayerScreen(
         if (workKey.isBlank() || CleanMode.enabled) return@LaunchedEffect
         withContext(Dispatchers.IO) { HighlightSync.reconcile(context, workKey) }
         highlight = highlightStore.get(workKey)
+    }
+
+    // 打开播放器时对齐续播进度：远端更新就落地到本地并跳过去，本地更新就补传。
+    // 等 maybeResume 完成（resumed=true）后再做，避免和本地恢复打架。
+    LaunchedEffect(workKey, contentKey) {
+        if (workKey.isBlank() || contentKey.isBlank() || CleanMode.enabled) return@LaunchedEffect
+        while (!resumed) delay(200)
+        val local = playbackStore.load(contentKey)
+        val remote = withContext(Dispatchers.IO) {
+            ProgressSync.reconcile(context, workKey, contentKey, local)
+        }
+        if (remote != null && remote.resumable && remote.positionMs > 0L) {
+            player.seekTo(remote.positionMs)
+            Log.i("FavourPlayer", "resume from remote ${remote.positionMs}")
+        }
     }
 
     LaunchedEffect(contentKey) {
