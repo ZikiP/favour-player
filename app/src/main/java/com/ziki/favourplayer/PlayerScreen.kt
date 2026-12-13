@@ -53,6 +53,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,12 +78,18 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import kotlin.math.roundToInt
+
+// 进度推送用独立 scope：onDispose 时 rememberCoroutineScope 已取消，
+// 退出播放那一次推送必须能发出去。短请求、即发即走。
+private val ProgressFlushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 @Composable
 fun PlayerScreen(
@@ -332,6 +341,24 @@ fun PlayerScreen(
         ProgressSync.push(context, workKey, positionMs, durationMs, stamp)
     }
 
+    /**
+     * 在合适的时机（暂停/退出/退后台）把进度落地并推一次，取代原先的定时轮询。
+     * 先 save 更新本地时间戳，再用它作为 stamp 推服务端，保证裁决时间戳不倒退。
+     * 用独立 scope，退出时 rememberCoroutineScope 已取消也能发出。
+     */
+    fun flushProgress() {
+        if (contentKey.isBlank() || CleanMode.enabled) return
+        val duration = player.duration
+        val position = player.currentPosition
+        if (duration <= 0L || position <= 0L || player.playbackState == Player.STATE_ENDED) return
+        playbackStore.save(contentKey, position, duration)
+        val stamp = playbackStore.load(contentKey)?.updatedAt ?: System.currentTimeMillis()
+        if (workKey.isBlank()) return
+        ProgressFlushScope.launch {
+            ProgressSync.push(context, workKey, position, duration, stamp)
+        }
+    }
+
     fun maybeResume() {
         if (resumed || player.playbackState != Player.STATE_READY) return
         resumed = true
@@ -353,9 +380,21 @@ fun PlayerScreen(
 
     DisposableEffect(player, contentKey) {
         onDispose {
-            saveProgress()
+            // 退出播放页：落地最后一次进度并推一次（独立 scope，不受组合取消影响）
+            flushProgress()
             player.release()
         }
+    }
+
+    // 退后台（按 Home/切 App）：ExoPlayer 可能继续播但用户已离开，
+    // 此时也推一次，保证另一台设备能立刻接上。
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) flushProgress()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     // 帧率匹配：把显示刷新率调到片源帧率的整数倍，消除 24p 在 60Hz 上的 3:2 抖动
@@ -389,7 +428,7 @@ fun PlayerScreen(
                 Log.i("FavourPlayer", "isPlaying=$playing")
                 isPlaying = playing
                 reportPipState()
-                if (!playing) saveProgress()
+                if (!playing) flushProgress()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -477,24 +516,12 @@ fun PlayerScreen(
         }
     }
 
+    // 本地进度每 5 秒落地一次（仅 SharedPreferences，不发网络请求），
+    // 防止强杀/崩溃时丢进度；服务端同步改由暂停/退出/退后台等时机触发。
     LaunchedEffect(player, contentKey) {
-        var ticks = 0
         while (true) {
             delay(5_000)
-            if (player.isPlaying) {
-                saveProgress()
-                ticks += 1
-                // 每 20 秒把进度推一次，跨设备续播用；失败静默，本地仍在。
-                if (ticks % 4 == 0) {
-                    val duration = player.duration
-                    val position = player.currentPosition
-                    if (duration > 0L && position > 0L) {
-                        withContext(Dispatchers.IO) {
-                            pushProgress(position, duration)
-                        }
-                    }
-                }
-            }
+            if (player.isPlaying) saveProgress()
         }
     }
 
