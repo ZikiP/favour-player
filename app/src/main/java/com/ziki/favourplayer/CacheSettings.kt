@@ -113,7 +113,7 @@ fun CacheSettingsPage(onBack: () -> Unit) {
                 Text(
                     text = "文字体积很小，固定保存在应用私有目录，不随下面的存储位置变化。",
                     color = PlayerColors.Faint,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
 
                 SectionDivider()
@@ -213,7 +213,7 @@ fun CacheSettingsPage(onBack: () -> Unit) {
                 Text(
                     text = "只缓存播放过的片段，不保证完整离线；解析页面仍需网络。",
                     color = PlayerColors.Faint,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
                 TextButton(
                     onClick = {
@@ -256,7 +256,7 @@ fun CacheSettingsPage(onBack: () -> Unit) {
                 Text(
                     text = "外部存储使用 App 专属缓存目录；卸载 App 时系统会一并清理。更换位置会清空旧位置的缓存。",
                     color = PlayerColors.Faint,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
 
                 Row(
@@ -282,7 +282,7 @@ fun CacheSettingsPage(onBack: () -> Unit) {
                     Text(
                         text = "保存后立即生效",
                         color = PlayerColors.Faint,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                     )
                 }
     }

@@ -87,7 +87,7 @@ internal fun UsageText(
             text = path,
             color = PlayerColors.Faint,
             fontFamily = FontFamily.Monospace,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
         )
     }
 }

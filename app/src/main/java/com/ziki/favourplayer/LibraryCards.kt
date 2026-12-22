@@ -107,7 +107,7 @@ fun ItemCard(
                 color = PlayerColors.Muted,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 2.dp, top = 5.dp),
@@ -164,7 +164,7 @@ fun ContinueCard(
             Text(
                 text = "剩余 ${formatRemaining(progress.remainingMs)} · ${formatTime(progress.positionMs)}",
                 color = Color.White.copy(alpha = 0.66f),
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
             )
         }
@@ -247,7 +247,7 @@ fun RelatedCard(
         Text(
             text = item.title.ifBlank { hostOf(item.url) },
             color = Color.White,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
@@ -318,7 +318,7 @@ fun SeriesCard(
             Text(
                 text = "$count 部作品",
                 color = Color.White.copy(alpha = 0.64f),
-                fontSize = 9.5.sp,
+                fontSize = 11.5.sp,
             )
         }
     }
@@ -395,7 +395,7 @@ fun ActressCard(
             Text(
                 text = "$count 部作品",
                 color = PlayerColors.Muted,
-                fontSize = 9.5.sp,
+                fontSize = 11.5.sp,
                 modifier = Modifier.padding(top = 1.dp),
             )
         }

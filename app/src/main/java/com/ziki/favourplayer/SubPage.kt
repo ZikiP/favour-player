@@ -65,7 +65,7 @@ fun SubPage(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(PlayerColors.Panel)
                     .border(1.dp, PlayerColors.Border, CircleShape)
@@ -91,7 +91,7 @@ fun SubPage(
                     Text(
                         text = subtitle,
                         color = PlayerColors.Muted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }

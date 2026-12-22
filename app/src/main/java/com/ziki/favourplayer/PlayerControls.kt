@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +89,7 @@ fun PlayerControls(
     onEnterPip: () -> Unit = {},
     onSkipBack: () -> Unit,
     onSkipForward: () -> Unit,
+    landscape: Boolean = true,
     topPadding: androidx.compose.ui.unit.Dp = 14.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -123,36 +125,42 @@ fun PlayerControls(
                     Text(
                         text = subtitle,
                         color = Color.White.copy(alpha = 0.54f),
-                        fontSize = 9.5.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 1.dp),
                     )
                 }
             }
-            PlayerIconButton(Icons.AutoMirrored.Rounded.OpenInNew, "打开原页", onOpenOriginal)
-            Spacer(Modifier.width(6.dp))
-            PlayerIconButton(
+            if (landscape) {
+                // 横屏空间充足，全部平铺
+                TopAction(Icons.AutoMirrored.Rounded.OpenInNew, "打开原页", onOpenOriginal)
+                TopAction(Icons.Rounded.PictureInPicture, "画中画", onEnterPip)
+                TopAction(Icons.Rounded.Lightbulb, "高光设置", onOpenHighlightSettings)
+                TopAction(Icons.AutoMirrored.Rounded.RotateRight, "旋转", onRotate)
+                TopAction(Icons.Rounded.Lock, "锁定", onLock)
+            } else {
+                // 竖屏空间紧张：画中画 + 字幕 + 更多，低频项收进菜单
+                TopAction(Icons.Rounded.PictureInPicture, "画中画", onEnterPip)
+                PlayerMoreMenu(
+                    onOpenOriginal = onOpenOriginal,
+                    onHighlightSettings = onOpenHighlightSettings,
+                    onRotate = onRotate,
+                    onLock = onLock,
+                )
+            }
+            TopAction(
                 icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 label = if (favorite) "取消喜爱" else "加入喜爱",
                 onClick = onToggleFavorite,
-                tint = if (favorite) androidx.compose.ui.graphics.Color(0xFFFF6B9D) else androidx.compose.ui.graphics.Color.White,
+                tint = if (favorite) PlayerColors.Fav else Color.White,
             )
-            Spacer(Modifier.width(6.dp))
-            PlayerIconButton(Icons.Rounded.PictureInPicture, "画中画", onEnterPip)
-            Spacer(Modifier.width(6.dp))
-            PlayerIconButton(Icons.Rounded.Settings, "高光设置", onOpenHighlightSettings)
-            Spacer(Modifier.width(6.dp))
             SubtitleButton(
                 active = subtitleActive,
                 onPick = onPickSubtitle,
                 onClear = onClearSubtitle,
                 onOpenSettings = onOpenSubtitleSettings,
             )
-            Spacer(Modifier.width(6.dp))
-            PlayerIconButton(Icons.AutoMirrored.Rounded.RotateRight, "旋转", onRotate)
-            Spacer(Modifier.width(6.dp))
-            PlayerIconButton(Icons.Rounded.Lock, "锁定", onLock)
         }
 
         Column(
@@ -191,13 +199,13 @@ fun PlayerControls(
                     text = formatTime(positionMs),
                     color = Color.White.copy(alpha = 0.68f),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.5.sp,
                 )
                 Text(
                     text = formatTime(durationMs),
                     color = Color.White.copy(alpha = 0.48f),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.5.sp,
                 )
             }
             Row(
@@ -237,7 +245,7 @@ private fun PlayerIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.09f))
             .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
@@ -250,6 +258,57 @@ private fun PlayerIconButton(
             tint = tint,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+// 顶栏动作按钮：自带左侧间距，替代原来手写的 Spacer + PlayerIconButton
+@Composable
+private fun RowScope.TopAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tint: Color = Color.White,
+) {
+    Spacer(Modifier.width(6.dp))
+    PlayerIconButton(icon, label, onClick, tint)
+}
+
+// 竖屏下的低频动作折叠菜单：原页 / 高光设置 / 旋转 / 锁定
+@Composable
+private fun RowScope.PlayerMoreMenu(
+    onOpenOriginal: () -> Unit,
+    onHighlightSettings: () -> Unit,
+    onRotate: () -> Unit,
+    onLock: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Spacer(Modifier.width(6.dp))
+    Box {
+        PlayerIconButton(Icons.Rounded.Settings, "更多", onClick = { expanded = true })
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(14.dp),
+            containerColor = PlayerColors.Panel,
+            border = BorderStroke(1.dp, PlayerColors.Border),
+        ) {
+            DropdownMenuItem(
+                text = { Text("打开原页", color = PlayerColors.Text) },
+                onClick = { expanded = false; onOpenOriginal() },
+            )
+            DropdownMenuItem(
+                text = { Text("高光设置", color = PlayerColors.Text) },
+                onClick = { expanded = false; onHighlightSettings() },
+            )
+            DropdownMenuItem(
+                text = { Text("旋转屏幕", color = PlayerColors.Text) },
+                onClick = { expanded = false; onRotate() },
+            )
+            DropdownMenuItem(
+                text = { Text("锁定屏幕", color = PlayerColors.Text) },
+                onClick = { expanded = false; onLock() },
+            )
+        }
     }
 }
 

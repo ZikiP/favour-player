@@ -121,7 +121,7 @@ fun SyncSettingsPage(
                     },
                 )
                 state.lanScanHint?.let { hint ->
-                    Text(text = hint, color = PlayerColors.Faint, fontSize = 11.sp)
+                    Text(text = hint, color = PlayerColors.Faint, fontSize = 12.sp)
                 }
                 if (state.lanCandidates.isNotEmpty()) {
                     Row(
@@ -131,7 +131,7 @@ fun SyncSettingsPage(
                     ) {
                         state.lanCandidates.forEach { candidate ->
                             TextButton(onClick = { lanUrl = candidate; error = null }) {
-                                Text(candidate, color = PlayerColors.Accent, fontSize = 11.sp)
+                                Text(candidate, color = PlayerColors.Accent, fontSize = 12.sp)
                             }
                         }
                     }
@@ -212,7 +212,7 @@ fun SyncSettingsPage(
                 Text(
                     text = "外网填 Tailscale 地址（https://主机/favour，不含 /api/items）；局域网填电脑的 http://IP:8789（在家只开 fclash 时走这条，需电脑开启局域网监听）。手机不能填 127.0.0.1。地址不含末尾斜杠，令牌与扩展「同步设置」一致。",
                     color = PlayerColors.Faint,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
 
                 Row(

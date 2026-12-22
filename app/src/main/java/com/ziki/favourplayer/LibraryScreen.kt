@@ -55,8 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,6 +64,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +85,35 @@ import androidx.compose.ui.platform.LocalContext
 
 private enum class LibraryTab { Library, Collections, Actresses, Favorites }
 internal enum class LibrarySort { Recent, Oldest, Title, LastOpened, Released, Plays }
+
+/**
+ * 作品二级页的导航状态。用类型替代原来的 "actor:<key>" / "series:<key>" 字符串，
+ * 避免 anywhere 拼错前缀或忘记 removePrefix；序列化仍复用稳定的 "kind:key" 形式以便 rememberSaveable 保存。
+ */
+private sealed class WorksPage {
+    data class Actress(val key: String) : WorksPage()
+    data class Series(val key: String) : WorksPage()
+
+    companion object {
+        val Saver = Saver<WorksPage?, String>(
+            save = { page ->
+                when (page) {
+                    is Actress -> "actor:${page.key}"
+                    is Series -> "series:${page.key}"
+                    null -> ""
+                }
+            },
+            restore = { raw ->
+                val index = raw.indexOf(':')
+                if (index < 0) null else when (raw.substring(0, index)) {
+                    "actor" -> Actress(raw.substring(index + 1))
+                    "series" -> Series(raw.substring(index + 1))
+                    else -> null
+                }
+            },
+        )
+    }
+}
 
 private data class ActressStat(
     val key: String,
@@ -132,8 +160,8 @@ fun LibraryScreen(
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showManual by rememberSaveable { mutableStateOf(false) }
-    // "actor:<key>" 或 "series:<key>"，在当前 Tab 内打开二级页
-    var worksPage by rememberSaveable { mutableStateOf<String?>(null) }
+    // 作品二级页：演员页或系列页，在当前 Tab 内打开
+    var worksPage by rememberSaveable(stateSaver = WorksPage.Saver) { mutableStateOf<WorksPage?>(null) }
     // 从详情页跳进作品页时记住来源，返回时回到那个详情而不是列表
     var worksReturnDetailId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -197,8 +225,8 @@ fun LibraryScreen(
         }
     }
 
-    val worksActorKey = worksPage?.takeIf { it.startsWith("actor:") }?.removePrefix("actor:")
-    val worksSeriesKey = worksPage?.takeIf { it.startsWith("series:") }?.removePrefix("series:")
+    val worksActorKey = (worksPage as? WorksPage.Actress)?.key
+    val worksSeriesKey = (worksPage as? WorksPage.Series)?.key
     val worksActorStat = worksActorKey?.let { key -> actressStats.firstOrNull { it.key == key } }
     val worksSeriesStat = worksSeriesKey?.let { key -> seriesStats.firstOrNull { it.key == key } }
     val worksGroups = remember(worksActorKey, worksSeriesKey, items) {
@@ -244,7 +272,8 @@ fun LibraryScreen(
         sortWorkGroups(grouped, sort)
     }
     val continueItems = remember(items, state.playback, tab, query, actressFilter, seriesFilter, genreFilter, onlyWithActress, unwatchedOnly) {
-        if (tab != LibraryTab.Library ||
+        // 收藏与最爱两个 Tab 都显示续播；筛选或搜索时不显示，避免干扰结果
+        if ((tab != LibraryTab.Library && tab != LibraryTab.Favorites) ||
             query.isNotBlank() ||
             actressFilter != null ||
             seriesFilter != null ||
@@ -287,12 +316,12 @@ fun LibraryScreen(
             onPlay = { fromStart -> onPlay(detailItem.url, fromStart) },
             onActorClick = { name ->
                 worksReturnDetailId = detailItem.id
-                worksPage = "actor:${name.lowercase()}"
+                worksPage = WorksPage.Actress(name.lowercase())
                 detailId = null
             },
             onSeriesClick = { series ->
                 worksReturnDetailId = detailItem.id
-                worksPage = "series:${series.lowercase()}"
+                worksPage = WorksPage.Series(series.lowercase())
                 detailId = null
             },
             onTagClick = { tag ->
@@ -430,7 +459,7 @@ fun LibraryScreen(
                     gridState = collectionsGrid,
                     imageLoader = coverLoader,
                     modifier = Modifier.weight(1f),
-                    onSeries = { stat -> worksPage = "series:${stat.key}" },
+                    onSeries = { stat -> worksPage = WorksPage.Series(stat.key) },
                     onClearSearch = { query = "" },
                     onSyncSettings = { showSettings = true },
                 )
@@ -441,7 +470,7 @@ fun LibraryScreen(
                     gridState = actressGrid,
                     imageLoader = coverLoader,
                     modifier = Modifier.weight(1f),
-                    onActress = { stat -> worksPage = "actor:${stat.key}" },
+                    onActress = { stat -> worksPage = WorksPage.Actress(stat.key) },
                     onClearSearch = { query = "" },
                     onSyncSettings = { showSettings = true },
                 )
@@ -569,14 +598,14 @@ private fun LibraryHeader(
             Text(
                 text = "FAVOUR",
                 color = PlayerColors.Accent,
-                fontSize = 9.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.6.sp,
             )
             Text(
                 text = subtitle,
                 color = PlayerColors.Muted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 5.dp),
@@ -689,7 +718,7 @@ private fun FavourSearchField(
             Text(
                 text = "清除",
                 color = PlayerColors.Accent,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
@@ -753,7 +782,7 @@ private fun FavourChip(
         Text(
             text = text,
             color = if (active) PlayerColors.AccentInk else PlayerColors.Muted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
         )
@@ -776,7 +805,7 @@ private fun ActiveFilterChip(
         Text(
             text = label,
             color = PlayerColors.Accent,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
         )
         Spacer(Modifier.width(7.dp))
@@ -849,7 +878,7 @@ private fun ContinueSection(
             Text(
                 text = "${entries.size}",
                 color = PlayerColors.Faint,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
         LazyRow(
@@ -1032,7 +1061,7 @@ private fun RailItem(
         Text(
             text = label,
             color = if (active) PlayerColors.Accent else PlayerColors.Faint,
-            fontSize = 9.sp,
+            fontSize = 11.5.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
         )
     }
@@ -1071,7 +1100,7 @@ private fun LandscapeHeader(
             Text(
                 text = summary,
                 color = PlayerColors.Muted,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
             )
         }
@@ -1171,7 +1200,7 @@ private fun BottomItem(
         Text(
             text = label,
             color = if (active) PlayerColors.Accent else PlayerColors.Faint,
-            fontSize = 9.5.sp,
+            fontSize = 11.5.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
         )
     }
@@ -1441,7 +1470,7 @@ private fun FilterPage(
         contentSpacing = 12,
         actions = {
             TextButton(onClick = onReset) {
-                Text("重置", color = PlayerColors.Accent, fontSize = 11.sp)
+                Text("重置", color = PlayerColors.Accent, fontSize = 12.sp)
             }
         },
     ) {
@@ -1566,7 +1595,7 @@ private fun FilterSection(text: String) {
     Text(
         text = text,
         color = PlayerColors.Faint,
-        fontSize = 10.sp,
+        fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
         modifier = Modifier.padding(top = 4.dp),

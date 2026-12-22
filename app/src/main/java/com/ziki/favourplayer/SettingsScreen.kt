@@ -132,7 +132,7 @@ fun SettingsScreen(
                     Text(
                         text = "Favour ${BuildConfig.VERSION_NAME} · 仅供个人使用",
                         color = PlayerColors.Muted,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.5.sp,
                     )
                 }
             }
@@ -256,7 +256,7 @@ fun SettingsScreen(
             Text(
                 text = "Favour · 私人资料库",
                 color = PlayerColors.Faint,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
         }
@@ -394,7 +394,7 @@ private fun SyncCard(
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = if (state.pulling) "同步中…" else "立即同步",
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -407,7 +407,7 @@ private fun SyncCard(
                 if (dataAt != null) append(" · 数据更新 ${formatSyncTime(dataAt)}")
             },
             color = PlayerColors.Muted,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
         Row(
@@ -422,13 +422,13 @@ private fun SyncCard(
                 text = maskUrl(state.pullUrl),
                 color = PlayerColors.Muted,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 9.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onEdit, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)) {
-                Text("编辑", color = PlayerColors.Accent, fontSize = 10.5.sp)
+                Text("编辑", color = PlayerColors.Accent, fontSize = 11.5.sp)
             }
         }
         Row(
@@ -443,7 +443,7 @@ private fun SyncCard(
                 Text(
                     text = if (state.pullTestMessage == null) "测试连接" else "重新测试",
                     color = PlayerColors.Accent,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                 )
             }
             state.pullTestMessage?.let { message ->
@@ -451,7 +451,7 @@ private fun SyncCard(
                 Text(
                     text = message,
                     color = if (state.pullTestOk) PlayerColors.Muted else PlayerColors.Danger,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -466,7 +466,7 @@ private fun GroupLabel(text: String) {
     Text(
         text = text,
         color = PlayerColors.Faint,
-        fontSize = 9.5.sp,
+        fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.4.sp,
         modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp),
@@ -546,7 +546,7 @@ private fun SettingsRow(
             Text(
                 text = value,
                 color = PlayerColors.Muted,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
             )
         }

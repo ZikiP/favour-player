@@ -102,7 +102,7 @@ private fun <T> ChoiceRow(
                 Text(
                     text = hint,
                     color = PlayerColors.Faint,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                 )
             }
         }
@@ -114,7 +114,7 @@ private fun <T> ChoiceRow(
                 FilterChip(
                     selected = selected == value,
                     onClick = { onSelect(value) },
-                    label = { Text(text, fontSize = 11.sp) },
+                    label = { Text(text, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PlayerColors.Accent,
                         selectedLabelColor = PlayerColors.AccentInk,

@@ -378,7 +378,7 @@ private fun DetailHeading(
                         color = PlayerColors.Accent,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.5.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
                             .background(PlayerColors.AccentSoft)
@@ -389,7 +389,7 @@ private fun DetailHeading(
                     Text(
                         text = version.label,
                         color = if (version.cnSub) PlayerColors.Accent else PlayerColors.Faint,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -427,7 +427,7 @@ private fun DetailHeading(
         Text(
             text = meta.metaLine,
             color = PlayerColors.Muted,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 5.dp),
@@ -455,7 +455,7 @@ private fun DetailHeading(
                         Text(
                             text = "已收藏",
                             color = PlayerColors.Fav,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -464,7 +464,7 @@ private fun DetailHeading(
                     Text(
                         text = "已看",
                         color = PlayerColors.Muted,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
@@ -632,7 +632,7 @@ private fun DetailSections(
                     Text(
                         text = tag,
                         color = PlayerColors.Muted,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.5.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(PlayerColors.PanelSoft)
@@ -697,7 +697,7 @@ private fun DetailIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.42f))
             .clickable(onClick = onClick),
@@ -717,7 +717,7 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         color = PlayerColors.Faint,
-        fontSize = 10.sp,
+        fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
         modifier = Modifier.padding(top = 22.dp, bottom = 9.dp),
@@ -822,7 +822,7 @@ private fun VersionPicker(
                     Text(
                         text = "默认",
                         color = if (active) PlayerColors.Accent else PlayerColors.Faint,
-                        fontSize = 9.sp,
+                        fontSize = 11.5.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (active) PlayerColors.AccentLine else PlayerColors.Panel)

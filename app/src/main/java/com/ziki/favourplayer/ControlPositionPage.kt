@@ -88,7 +88,7 @@ fun ControlPositionPage(
             FilterChip(
                 selected = !previewLandscape,
                 onClick = { previewLandscape = false },
-                label = { Text("竖屏预览", fontSize = 11.sp) },
+                label = { Text("竖屏预览", fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = PlayerColors.Accent,
                     selectedLabelColor = PlayerColors.AccentInk,
@@ -98,7 +98,7 @@ fun ControlPositionPage(
             FilterChip(
                 selected = previewLandscape,
                 onClick = { previewLandscape = true },
-                label = { Text("横屏预览", fontSize = 11.sp) },
+                label = { Text("横屏预览", fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = PlayerColors.Accent,
                     selectedLabelColor = PlayerColors.AccentInk,
@@ -127,7 +127,7 @@ fun ControlPositionPage(
         Text(
             text = "数值越大控件越靠上。横屏可用高度小，一般留 0 到 24 即可；竖屏可以多留一些，方便单手够到。",
             color = PlayerColors.Faint,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 17.sp,
         )
     }
@@ -153,7 +153,7 @@ private fun OffsetSlider(
             Text(
                 text = if (value <= 0) "贴底" else "$value dp",
                 color = PlayerColors.Muted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
             )
         }
         Slider(

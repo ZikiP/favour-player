@@ -94,7 +94,7 @@ fun SubtitleSettingsPage(
                 Text(
                     text = "正数延后出现",
                     color = PlayerColors.Faint,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                 )
             }
             Row(
@@ -147,7 +147,7 @@ fun SubtitleSettingsPage(
                 Text(
                     text = "${style.fontSize.toInt()} sp",
                     color = PlayerColors.Muted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                 )
             }
             Slider(
@@ -220,7 +220,7 @@ fun SubtitleSettingsPage(
             FilterChip(
                 selected = style.bold,
                 onClick = { style = style.copy(bold = !style.bold) },
-                label = { Text("加粗", fontSize = 11.sp) },
+                label = { Text("加粗", fontSize = 12.sp) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = PlayerColors.Accent,
                     selectedLabelColor = PlayerColors.AccentInk,
@@ -273,7 +273,7 @@ private fun StyleChoice(
                 FilterChip(
                     selected = selected == value,
                     onClick = { onSelect(value) },
-                    label = { Text(text, fontSize = 11.sp) },
+                    label = { Text(text, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PlayerColors.Accent,
                         selectedLabelColor = PlayerColors.AccentInk,

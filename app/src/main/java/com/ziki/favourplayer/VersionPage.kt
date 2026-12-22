@@ -100,7 +100,7 @@ fun VersionPage(onBack: () -> Unit) {
             Text(
                 text = "仅用于个人调试，请遵守数据来源的版权与使用条款。",
                 color = PlayerColors.Faint,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
         }
@@ -215,7 +215,7 @@ fun VersionPage(onBack: () -> Unit) {
                 text = "开启后：不拉取收藏、列表与统计全部为空、不记录播放进度、不上传偏好设置。" +
                     "本地已有数据不会被删除，关掉开关即恢复。",
                 color = PlayerColors.Faint,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 lineHeight = 16.sp,
             )
             if (CleanMode.remoteEnabled) {
@@ -228,20 +228,20 @@ fun VersionPage(onBack: () -> Unit) {
                             "想只看这台设备，可以直接在这里关掉。"
                     },
                     color = PlayerColors.Accent,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     lineHeight = 16.sp,
                 )
             } else if (CleanMode.overridden) {
                 Text(
                     text = "当前按本机设置走（已覆盖服务端），点下面的按钮可以改回跟随服务端。",
                     color = PlayerColors.Accent,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     lineHeight = 16.sp,
                 )
             }
             if (CleanMode.overridden) {
                 TextButton(onClick = { CleanMode.followServer(context) }) {
-                    Text("跟随服务端", color = PlayerColors.Accent, fontSize = 11.sp)
+                    Text("跟随服务端", color = PlayerColors.Accent, fontSize = 12.sp)
                 }
             }
         }

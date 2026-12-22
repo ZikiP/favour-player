@@ -797,7 +797,7 @@ fun PlayerScreen(
                     Text(
                         text = report.url,
                         color = PlayerColors.Faint,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
                         textAlign = TextAlign.Center,
                         maxLines = 3,
@@ -847,7 +847,7 @@ fun PlayerScreen(
             Text(
                 text = "双击两侧 ±${playerPrefs.doubleTapMs / 1000}s · 长按 2×",
                 color = Color.White.copy(alpha = 0.7f),
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 168.dp)
@@ -900,7 +900,7 @@ fun PlayerScreen(
                 Text(
                     text = "已锁定",
                     color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                 )
             }
         }
@@ -991,6 +991,7 @@ fun PlayerScreen(
                 },
                 onOpenSubtitleSettings = { showSubtitleSettings = true },
                 controlBottom = controlBottomDp,
+                landscape = isLandscape,
                 // 竖屏状态栏隐藏着，顶部栏要自己往下让一让，不然贴着屏幕边
                 topPadding = if (isLandscape) 14.dp else 42.dp,
                 onTogglePlay = {

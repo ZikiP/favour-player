@@ -98,7 +98,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
             Text(
                 text = "设备 ID · ${status.deviceId.take(10)}",
                 color = PlayerColors.Faint,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 fontFamily = FontFamily.Monospace,
             )
             Text(
@@ -114,7 +114,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
                 Text(
                     text = status.lastError,
                     color = PlayerColors.Danger,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -132,7 +132,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
             text = "同步内容：播放偏好、画质设置、字幕样式（含按作品单独调过的）、缓存上限、自定义解析规则。" +
                 "不同步中间服务地址与令牌。",
             color = PlayerColors.Faint,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 17.sp,
         )
 
@@ -218,7 +218,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
             text = "卸载重装后，首次打开会自动从服务端拉回这台设备的设置。" +
                 "换新设备不会自动沿用旧设备的配置。",
             color = PlayerColors.Faint,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             lineHeight = 16.sp,
         )
 
@@ -255,7 +255,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
                             Text(
                                 text = "${device.deviceId.take(10)} · ${formatProfileTime(device.updatedAt)}",
                                 color = PlayerColors.Faint,
-                                fontSize = 10.sp,
+                                fontSize = 11.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
