@@ -1,5 +1,7 @@
 package com.ziki.favourplayer
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,10 +42,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,10 +94,19 @@ fun PlayerControls(
     onSkipBack: () -> Unit,
     onSkipForward: () -> Unit,
     landscape: Boolean = true,
+    reducedMotion: Boolean = false,
     topPadding: androidx.compose.ui.unit.Dp = 14.dp,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier) {
+    // 控件首次出现时淡入一次；不影响后续由自动隐藏逻辑触发的显隐
+    var controlsEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { controlsEntered = true }
+    val enterAlpha by animateFloatAsState(
+        targetValue = if (reducedMotion || controlsEntered) 1f else 0f,
+        animationSpec = tween(FavourMotion.Short, easing = FavourMotion.EaseEmphasizedDecelerate),
+        label = "controlsEnter",
+    )
+    Box(modifier.alpha(enterAlpha)) {
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)

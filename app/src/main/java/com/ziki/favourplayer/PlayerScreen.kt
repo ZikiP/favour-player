@@ -117,6 +117,7 @@ fun PlayerScreen(
     // 控件位置可自由调，竖横屏各存一份
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val reducedMotion = rememberReducedMotion()
     val controlBottomDp = if (isLandscape) {
         playerPrefs.controlBottomLandscape
     } else {
@@ -992,6 +993,7 @@ fun PlayerScreen(
                 onOpenSubtitleSettings = { showSubtitleSettings = true },
                 controlBottom = controlBottomDp,
                 landscape = isLandscape,
+                reducedMotion = reducedMotion,
                 // 竖屏状态栏隐藏着，顶部栏要自己往下让一让，不然贴着屏幕边
                 topPadding = if (isLandscape) 14.dp else 42.dp,
                 onTogglePlay = {

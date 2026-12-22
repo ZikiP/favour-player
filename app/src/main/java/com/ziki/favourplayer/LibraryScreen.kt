@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.shape.CircleShape
@@ -145,6 +146,7 @@ fun LibraryScreen(
 ) {
     val state = viewModel.state
     val context = LocalContext.current
+    val reducedMotion = rememberReducedMotion()
     val coverRevision = CoverCache.revision
     val coverLoader = remember(coverRevision) { CoverCache.imageLoader(context) }
 
@@ -307,6 +309,7 @@ fun LibraryScreen(
 
     when {
         detailItem != null -> key(detailGroup?.key ?: detailItem.id) {
+            EnterPage(reducedMotion = reducedMotion) {
             DetailScreen(
             item = detailItem,
             avatars = state.snapshot?.actressAvatars.orEmpty(),
@@ -339,9 +342,11 @@ fun LibraryScreen(
             versions = detailGroup?.versions ?: listOf(detailItem),
             onSelectVersion = { picked -> detailId = picked.id },
             )
+            }
         }
 
-        worksPage != null -> WorksPage(
+        worksPage != null -> EnterPage(reducedMotion = reducedMotion) {
+            WorksPage(
             title = worksActorStat?.name
                 ?: worksSeriesStat?.label
                 ?: worksActorKey
@@ -358,7 +363,8 @@ fun LibraryScreen(
             onBack = closeWorksPage,
             onOpen = { detailId = it.primary.id },
             onPlay = { onPlay(it.primary.url, false) },
-        )
+            )
+        }
 
         showSettings -> SettingsScreen(
             state = state,
@@ -519,6 +525,7 @@ fun LibraryScreen(
                         continueItems = continueItems,
                         imageLoader = coverLoader,
                         gridState = libraryGrid,
+                        reducedMotion = reducedMotion,
                         modifier = Modifier.weight(1f),
                         onOpen = { detailId = it.primary.id },
                         onPlay = { onPlay(it.primary.url, false) },
@@ -823,6 +830,7 @@ private fun LibraryGridContent(
     continueItems: List<Pair<LibraryItem, PlaybackProgress>>,
     imageLoader: coil.ImageLoader,
     gridState: LazyGridState,
+    reducedMotion: Boolean,
     modifier: Modifier,
     onOpen: (WorkGroup) -> Unit,
     onPlay: (WorkGroup) -> Unit,
@@ -845,13 +853,15 @@ private fun LibraryGridContent(
                 )
             }
         }
-        gridItems(groups, key = { it.key }) { group ->
-            ItemCard(
-                group = group,
-                imageLoader = imageLoader,
-                onClick = { onOpen(group) },
-                onPlay = { onPlay(group) },
-            )
+        gridItemsIndexed(groups, key = { _, group -> group.key }) { index, group ->
+            StaggerItem(index = index, reducedMotion = reducedMotion) {
+                ItemCard(
+                    group = group,
+                    imageLoader = imageLoader,
+                    onClick = { onOpen(group) },
+                    onPlay = { onPlay(group) },
+                )
+            }
         }
     }
 }
