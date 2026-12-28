@@ -7,6 +7,8 @@ data class PlaybackProgress(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
+    val revision: Long = 0L,
+    val pending: Boolean = false,
 ) {
     val fraction: Float
         get() = if (durationMs > 0L) {
@@ -35,16 +37,11 @@ class PlaybackStore(context: Context) {
 
     @Synchronized
     fun all(): Map<String, PlaybackProgress> {
-        val raw = prefs.getString(KEY_PROGRESS, null) ?: return emptyMap()
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        val root = readRoot()
         val result = LinkedHashMap<String, PlaybackProgress>()
         for (key in root.keys()) {
             val entry = root.optJSONObject(key) ?: continue
-            val position = entry.optLong("position")
-            val duration = entry.optLong("duration")
-            val updatedAt = entry.optLong("updated")
-            if (position <= 0L || duration <= 0L) continue
-            val progress = PlaybackProgress(position, duration, updatedAt)
+            val progress = parseEntry(entry)
             if (progress.resumable) result[key] = progress
         }
         return result
@@ -53,43 +50,159 @@ class PlaybackStore(context: Context) {
     @Synchronized
     fun load(key: String): PlaybackProgress? = all()[key]
 
+    /** 含 position=0 的本地清除墓碑，供同步判断 baseRevision。 */
+    @Synchronized
+    fun record(key: String): PlaybackProgress? {
+        if (key.isBlank()) return null
+        val entry = readRoot().optJSONObject(key) ?: return null
+        return parseEntry(entry)
+    }
+
+    @Synchronized
+    fun rawRevision(key: String): Long = record(key)?.revision ?: 0L
+
+    @Synchronized
+    fun pendingEntries(): Map<String, PlaybackProgress> {
+        val root = readRoot()
+        val result = LinkedHashMap<String, PlaybackProgress>()
+        for (key in root.keys()) {
+            val entry = root.optJSONObject(key) ?: continue
+            val progress = parseEntry(entry)
+            if (!progress.pending || progress.durationMs <= 0L) continue
+            if (progress.positionMs == 0L || progress.resumable) result[key] = progress
+        }
+        return result
+    }
+
     @Synchronized
     fun save(key: String, positionMs: Long, durationMs: Long) {
-        saveAt(key, positionMs, durationMs, System.currentTimeMillis())
+        val existing = record(key)
+        saveInternal(
+            key,
+            positionMs,
+            durationMs,
+            System.currentTimeMillis(),
+            existing?.revision ?: 0L,
+            pending = true,
+        )
     }
 
     /**
-     * 用服务端给的时间戳落地进度。跨设备续播拉到更新进度时用它写本地，
-     * 这样「继续观看」区按 updatedAt 排序和判定都跟远端一致。
-     * position<=0 或不可续播时清掉本地（看完/从头播）。
+     * 旧调用兼容：按本地修改写入（保留已知修订号并标记待推）。
+     * 远端落地请使用 [saveRemoteAt]。
      */
     @Synchronized
     fun saveAt(key: String, positionMs: Long, durationMs: Long, updatedAt: Long) {
-        if (key.isBlank() || durationMs <= 0L) return
-        val root = readRoot()
-        val position = positionMs.coerceIn(0L, durationMs)
-        val progress = PlaybackProgress(position, durationMs, updatedAt)
-        if (!progress.resumable) {
-            root.remove(key)
-        } else {
-            root.put(
-                key,
-                JSONObject()
-                    .put("position", position)
-                    .put("duration", durationMs)
-                    .put("updated", updatedAt),
-            )
-            trim(root)
+        val existing = record(key)
+        saveInternal(key, positionMs, durationMs, updatedAt, existing?.revision ?: 0L, pending = true)
+    }
+
+    /** 采纳服务端权威进度（含 position=0 清除），记录修订号并清待推标记。 */
+    @Synchronized
+    fun saveRemoteAt(
+        key: String,
+        positionMs: Long,
+        durationMs: Long,
+        updatedAt: Long,
+        revision: Long,
+    ) {
+        saveInternal(
+            key,
+            positionMs,
+            durationMs,
+            if (updatedAt > 0L) updatedAt else System.currentTimeMillis(),
+            revision.coerceAtLeast(0L),
+            pending = false,
+        )
+    }
+
+    /** 推送成功后仅在本地仍是发送时那条时更新修订号并清待推。 */
+    @Synchronized
+    fun markSyncedIfMatch(key: String, sent: PlaybackProgress, revision: Long) {
+        val current = record(key) ?: return
+        if (current.positionMs != sent.positionMs ||
+            current.durationMs != sent.durationMs ||
+            current.updatedAt != sent.updatedAt ||
+            current.revision != sent.revision
+        ) {
+            return
         }
-        prefs.edit().putString(KEY_PROGRESS, root.toString()).apply()
+        saveInternal(
+            key,
+            current.positionMs,
+            current.durationMs,
+            current.updatedAt,
+            revision.coerceAtLeast(0L),
+            pending = false,
+        )
+    }
+
+    /** 冲突/拉取时采纳服务端值；若请求期间本地又改了则保留本地新操作。 */
+    @Synchronized
+    fun applyRemoteIfMatch(
+        key: String,
+        sent: PlaybackProgress,
+        positionMs: Long,
+        durationMs: Long,
+        updatedAt: Long,
+        revision: Long,
+    ) {
+        val current = record(key) ?: return
+        if (current.positionMs != sent.positionMs ||
+            current.durationMs != sent.durationMs ||
+            current.updatedAt != sent.updatedAt ||
+            current.revision != sent.revision
+        ) {
+            return
+        }
+        saveRemoteAt(key, positionMs, durationMs, updatedAt, revision)
     }
 
     @Synchronized
     fun clear(key: String) {
+        val existing = record(key) ?: return
+        saveInternal(
+            key,
+            0L,
+            existing.durationMs,
+            System.currentTimeMillis(),
+            existing.revision,
+            pending = true,
+        )
+    }
+
+    private fun saveInternal(
+        key: String,
+        positionMs: Long,
+        durationMs: Long,
+        updatedAt: Long,
+        revision: Long,
+        pending: Boolean,
+    ) {
+        if (key.isBlank() || durationMs <= 0L) return
         val root = readRoot()
-        if (root.remove(key) == null) return
+        val position = positionMs.coerceIn(0L, durationMs)
+        root.put(
+            key,
+            JSONObject()
+                .put("position", position)
+                .put("duration", durationMs)
+                .put("updated", updatedAt)
+                .put("revision", revision.coerceAtLeast(0L))
+                .put("pending", pending),
+        )
+        trim(root)
         prefs.edit().putString(KEY_PROGRESS, root.toString()).apply()
     }
+
+    private fun parseEntry(entry: JSONObject): PlaybackProgress = PlaybackProgress(
+        positionMs = entry.optLong("position"),
+        durationMs = entry.optLong("duration"),
+        updatedAt = entry.optLong("updated"),
+        revision = entry.optLong("revision", 0L).coerceAtLeast(0L),
+        // 旧版本落盘没有 pending 字段，按待同步处理一次
+        pending = entry.optBoolean("pending", true),
+    )
 
     private fun readRoot(): JSONObject {
         val raw = prefs.getString(KEY_PROGRESS, null) ?: return JSONObject()

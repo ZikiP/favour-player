@@ -212,7 +212,7 @@ fun VersionPage(onBack: () -> Unit) {
                 )
             }
             Text(
-                text = "开启后：不拉取收藏、列表与统计全部为空、不记录播放进度、不上传偏好设置。" +
+                text = "开启后：不拉取收藏、列表与统计全部为空、不记录播放进度、不上传偏好设置，自动同步写入暂停。" +
                     "本地已有数据不会被删除，关掉开关即恢复。",
                 color = PlayerColors.Faint,
                 fontSize = 11.5.sp,
@@ -221,10 +221,10 @@ fun VersionPage(onBack: () -> Unit) {
             if (CleanMode.remoteEnabled) {
                 Text(
                     text = if (CleanMode.overridden) {
-                        "服务端开着干净模式，你现在按本机设置走（已覆盖）。" +
-                            "下面的按钮可以改回跟随服务端。"
+                        "服务端开着干净模式：自动同步写入已暂停，本机显示按你的设置保留（已覆盖）。" +
+                            "关闭服务端干净模式后自动恢复同步。"
                     } else {
-                        "服务端开着干净模式，同步后按服务端走。" +
+                        "服务端开着干净模式：数据已隐藏、自动同步写入已暂停。" +
                             "想只看这台设备，可以直接在这里关掉。"
                     },
                     color = PlayerColors.Accent,

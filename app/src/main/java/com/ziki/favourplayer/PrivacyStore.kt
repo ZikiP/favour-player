@@ -69,6 +69,14 @@ object CleanMode {
     /** 用户是否手动覆盖过服务端设置。 */
     val overridden: Boolean get() = overrideState.value
 
+    /**
+     * 所有同步写入是否必须暂停。
+     *
+     * 与界面隐藏（[enabled]）区分：服务端干净模式即使被本机覆盖关掉了隐藏显示，
+     * 自动同步写入也必须暂停，避免把数据写到干净模式下的服务端。
+     */
+    val writesPaused: Boolean get() = enabled || remoteState.value
+
     /** App 启动时调用一次，把落盘的值读进内存。 */
     fun attach(context: Context) {
         if (attached) return

@@ -337,6 +337,7 @@ private fun SyncCard(
     val configured = (state.pullUrl.isNotBlank() || state.lanUrl.isNotBlank()) &&
         state.pullToken.isNotBlank()
     val statusColor = when {
+        CleanMode.writesPaused -> PlayerColors.Accent
         state.pullError != null -> PlayerColors.Danger
         state.pulling -> PlayerColors.Accent
         configured && state.snapshot != null -> PlayerColors.Success
@@ -344,6 +345,7 @@ private fun SyncCard(
     }
     val statusText = when {
         !configured -> "等待配置中间服务"
+        CleanMode.writesPaused -> "同步已暂停 · 干净模式"
         state.pulling -> "正在拉取…"
         state.pullError != null && state.snapshot != null -> "拉取失败 · 使用缓存"
         state.pullError != null -> "拉取失败"

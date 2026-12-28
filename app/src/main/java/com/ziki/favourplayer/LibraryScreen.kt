@@ -1264,7 +1264,10 @@ private fun EmptyState(
 }
 
 private fun syncStatusText(state: LibraryUiState): String {
-    if (state.pullUrl.isBlank() || state.pullToken.isBlank()) return "等待配置中间服务"
+    if ((state.pullUrl.isBlank() && state.lanUrl.isBlank()) || state.pullToken.isBlank()) {
+        return "等待配置中间服务"
+    }
+    if (CleanMode.writesPaused) return "同步已暂停（干净模式）"
     // 用本机拉取成功的时刻：点一次同步就会变，和数据本身有没有更新无关
     val syncedAt = (state.lastPulledAt ?: state.lastReceivedAt)?.takeIf { it > 0L }
     val base = when {
@@ -1278,6 +1281,7 @@ private fun syncStatusText(state: LibraryUiState): String {
     val subtitles = buildList {
         if (state.subtitlePushedCount > 0) add("推 ${state.subtitlePushedCount}")
         if (state.subtitlePulledCount > 0) add("拉 ${state.subtitlePulledCount}")
+        if (state.subtitleDeletedCount > 0) add("删 ${state.subtitleDeletedCount}")
     }
     return if (state.subtitleSyncedAt != null && subtitles.isNotEmpty()) {
         "$base · 字幕 ${subtitles.joinToString(" ")}"

@@ -10,7 +10,8 @@ import org.json.JSONObject
  * 高光时刻跨设备同步。
  *
  * key 用 SHA256(基础编号) 前 24 位：和字幕/设备 ID 同风格，服务期看不到番号，
- * 同一作品的不同版本也能共用一条。时间戳大的赢，删除也是一条带时间戳的记录。
+ * 同一作品的不同版本也能共用一条。新协议以服务器修订号裁决并发，
+ * 旧时间戳字段保留用于兼容旧服务端；删除也是一条带修订号的墓碑记录。
  */
 object HighlightSync {
 
@@ -22,16 +23,38 @@ object HighlightSync {
         "${config.url}/api/highlights/${key(workKey)}"
 
     private fun usable(config: PullConfig): Boolean =
-        !CleanMode.enabled && config.url.isNotBlank() && config.token.isNotBlank()
+        !CleanMode.writesPaused && config.url.isNotBlank() && config.token.isNotBlank()
 
-    /** 记录或删除后立刻推；中间服务不可达时本地记录仍然有效。 */
+    /** 把服务端高光 JSON 解成记录；at 单位是秒，revision 缺失时按 0 兼容旧数据。 */
+    internal fun parseHighlightRecord(raw: String): Highlight? {
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        return highlightFromJson(json)
+    }
+
+    private fun highlightFromJson(json: JSONObject): Highlight? {
+        val at = json.optDouble("at", -1.0)
+        if (!java.lang.Double.isFinite(at) || at < 0.0) return null
+        return Highlight(
+            atMs = (at * 1000.0).toLong(),
+            clientUpdatedAt = json.optLong("clientUpdatedAt"),
+            revision = json.optLong("revision", 0L).coerceAtLeast(0L),
+            pending = false,
+        )
+    }
+
+    /** 记录或删除后立刻推；中间服务不可达时本地记录仍然有效。返回是否成功写入。 */
     fun push(context: Context, workKey: String, atMs: Long, clientUpdatedAt: Long): Boolean {
         if (workKey.isBlank()) return false
         val config = SyncStore(context).loadPullConfig()
         if (!usable(config)) return false
+        val store = HighlightStore(context)
+        val local = store.getRecord(workKey)
+        val baseRevision = local?.revision ?: 0L
+        val sent = Highlight(atMs, clientUpdatedAt, baseRevision, pending = true)
         val body = JSONObject()
             .put("at", atMs / 1000.0)
             .put("clientUpdatedAt", clientUpdatedAt)
+            .put("baseRevision", baseRevision)
             .toString()
         val request = Request.Builder()
             .url(endpoint(config, workKey))
@@ -39,7 +62,55 @@ object HighlightSync {
             .put(body.toRequestBody(JSON))
             .build()
         return runCatching {
-            PullClient.client.newCall(request).execute().use { it.isSuccessful }
+            PullClient.client.newCall(request).execute().use { response ->
+                if (response.code == 403) {
+                    CleanMode.setRemote(true)
+                    return@use false
+                }
+                if (response.code == 409) {
+                    val payload = runCatching {
+                        JSONObject(response.body?.string().orEmpty())
+                    }.getOrNull()
+                    val record = payload?.optJSONObject("record")?.let { highlightFromJson(it) }
+                    if (payload?.optString("code") == "revision_conflict" && record != null) {
+                        val current = store.getRecord(workKey)
+                        if (current != null &&
+                            current.atMs == sent.atMs &&
+                            current.clientUpdatedAt == sent.clientUpdatedAt &&
+                            current.revision == sent.revision
+                        ) {
+                            store.applyRemote(workKey, record)
+                        }
+                    }
+                    return@use false
+                }
+                if (!response.isSuccessful) return@use false
+                val payload = runCatching {
+                    JSONObject(response.body?.string().orEmpty())
+                }.getOrNull()
+                if (payload == null) {
+                    // 旧服务端没有返回 JSON 时按成功处理
+                    store.markSyncedIfMatch(workKey, sent, baseRevision)
+                    return@use true
+                }
+                if (payload.optBoolean("skipped", false)) {
+                    val record = highlightFromJson(payload)
+                    if (record != null) {
+                        val current = store.getRecord(workKey)
+                        if (current != null &&
+                            current.atMs == sent.atMs &&
+                            current.clientUpdatedAt == sent.clientUpdatedAt &&
+                            current.revision == sent.revision
+                        ) {
+                            store.applyRemote(workKey, record)
+                        }
+                    }
+                    return@use false
+                }
+                val revision = payload.optLong("revision", baseRevision).coerceAtLeast(0L)
+                store.markSyncedIfMatch(workKey, sent, revision)
+                true
+            }
         }.getOrDefault(false)
     }
 
@@ -55,11 +126,7 @@ object HighlightSync {
         return runCatching {
             PullClient.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                val raw = response.body?.string().orEmpty()
-                val json = JSONObject(raw)
-                val at = json.optDouble("at", -1.0)
-                if (!java.lang.Double.isFinite(at) || at < 0.0) return@use null
-                Highlight((at * 1000.0).toLong(), json.optLong("clientUpdatedAt"))
+                parseHighlightRecord(response.body?.string().orEmpty())
             }
         }.getOrNull()
     }
@@ -69,6 +136,7 @@ object HighlightSync {
         val key: String,
         val at: Double,
         val clientUpdatedAt: Long,
+        val revision: Long,
     )
 
     data class SyncResult(val pushed: Int, val updated: Int)
@@ -103,14 +171,29 @@ object HighlightSync {
                         key = key,
                         at = row.optDouble("at", -1.0),
                         clientUpdatedAt = row.optLong("clientUpdatedAt"),
+                        revision = row.optLong("revision", 0L).coerceAtLeast(0L),
                     )
                 }
             }
         }.getOrNull()
     }
 
+    private fun applyRemoteMeta(store: HighlightStore, workKey: String, meta: HighlightMeta): Boolean {
+        if (!java.lang.Double.isFinite(meta.at) || meta.at < 0.0) return false
+        store.applyRemote(
+            workKey,
+            Highlight(
+                atMs = (meta.at * 1000.0).toLong(),
+                clientUpdatedAt = meta.clientUpdatedAt,
+                revision = meta.revision,
+                pending = false,
+            ),
+        )
+        return true
+    }
+
     /**
-     * 点「立即同步」时的高光双向同步：先把本机全部高光（含删除墓碑）推上去，
+     * 点「立即同步」时的高光双向同步：先把本机待推（含删除墓碑）推上去，
      * 再把服务端更新的拉下来。阻塞调用，必须放在 IO 线程。
      *
      * 服务端只存 hash key 且不可逆，按本机收藏的 workKey 算出 hash 反查作品。
@@ -122,9 +205,10 @@ object HighlightSync {
         val store = HighlightStore(context)
         val local = store.all()
 
-        // 推：本机每条都推一遍，时间戳沿用本地记的，服务端自己裁决谁新。
+        // 推：只推本机待同步的修改，请求带已知 baseRevision，冲突时由 push 采纳服务端值
         var pushed = 0
         for ((workKey, highlight) in local) {
+            if (!highlight.pending) continue
             if (push(context, workKey, highlight.atMs, highlight.clientUpdatedAt)) pushed += 1
         }
 
@@ -139,37 +223,75 @@ object HighlightSync {
         var updated = 0
         for (meta in metas) {
             val workKey = byHash[meta.key] ?: continue
-            val localStamp = local[workKey]?.clientUpdatedAt ?: 0L
-            // 刚推上去的、或本机比服务端新，都不往回拉，避免覆盖本机改动
-            if (!shouldApplyRemote(localStamp, meta.clientUpdatedAt)) continue
-            if (!java.lang.Double.isFinite(meta.at) || meta.at < 0.0) continue
-            val atMs = (meta.at * 1000.0).toLong()
-            if (atMs > 0L) store.save(workKey, atMs, meta.clientUpdatedAt)
-            else store.clear(workKey, meta.clientUpdatedAt)
-            updated += 1
+            val localNow = store.getRecord(workKey)
+            if (meta.revision > 0L) {
+                // 新协议：服务器修订号权威
+                if (localNow == null) {
+                    if (applyRemoteMeta(store, workKey, meta)) updated += 1
+                    continue
+                }
+                if (localNow.pending && meta.revision == localNow.revision) {
+                    // 推送失败但服务端基线未变：保留本地待推，下一次继续
+                    continue
+                }
+                if (meta.revision > localNow.revision ||
+                    (localNow.pending && meta.revision != localNow.revision)
+                ) {
+                    if (applyRemoteMeta(store, workKey, meta)) updated += 1
+                }
+                continue
+            }
+            // 旧服务端没有修订号：沿用时间戳裁决
+            val localStamp = localNow?.clientUpdatedAt ?: 0L
+            if (localNow == null || shouldApplyRemote(localStamp, meta.clientUpdatedAt)) {
+                if (applyRemoteMeta(store, workKey, meta)) updated += 1
+            }
         }
         return SyncResult(pushed, updated)
     }
 
     /** 打开播放器时调用：远端更新就落地，本地更新就补传。 */
     fun reconcile(context: Context, workKey: String): Highlight? {
-        if (workKey.isBlank() || CleanMode.enabled) return null
+        if (workKey.isBlank() || CleanMode.writesPaused) return null
         val store = HighlightStore(context)
-        val local = store.get(workKey)
+        val local = store.getRecord(workKey)
         val remote = pull(context, workKey)
+        if (remote != null && remote.revision > 0L) {
+            if (local == null) {
+                store.applyRemote(workKey, remote)
+                return store.get(workKey)
+            }
+            if (local.pending) {
+                if (remote.revision == local.revision) {
+                    push(context, workKey, local.atMs, local.clientUpdatedAt)
+                    return store.get(workKey)
+                }
+                // 服务端修订号已变化：冲突按服务端权威值落地
+                store.applyRemote(workKey, remote)
+                return store.get(workKey)
+            }
+            if (remote.revision > local.revision) {
+                store.applyRemote(workKey, remote)
+                return store.get(workKey)
+            }
+            return store.get(workKey)
+        }
+
+        // 旧服务端/旧数据兼容路径：沿用时间戳
         val localStamp = local?.clientUpdatedAt ?: 0L
         val remoteStamp = remote?.clientUpdatedAt ?: 0L
-
         if (remote != null && remoteStamp > localStamp) {
-            if (remote.atMs > 0L) store.save(workKey, remote.atMs, remoteStamp)
-            else store.clear(workKey, remoteStamp)
+            store.applyRemote(workKey, remote)
             return store.get(workKey)
         }
         if (local != null && (remote == null || localStamp > remoteStamp)) {
             val stamp = if (localStamp > 0L) localStamp else System.currentTimeMillis()
-            if (localStamp == 0L) store.save(workKey, local.atMs, stamp)
+            if (localStamp == 0L) {
+                if (local.atMs > 0L) store.save(workKey, local.atMs, stamp)
+                else store.clear(workKey, stamp)
+            }
             push(context, workKey, local.atMs, stamp)
         }
-        return local
+        return store.get(workKey)
     }
 }

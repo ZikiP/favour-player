@@ -95,4 +95,20 @@ class SubtitleSyncMatchTest {
         assertTrue(SubtitleSync.parseSubtitleList("""{"subtitles":[]}""").isEmpty())
         assertTrue(SubtitleSync.parseSubtitleList("{}").isEmpty())
     }
+
+    @Test
+    fun parseListReadsTombstone() {
+        val raw = """
+            {"subtitles":[
+              {"key":"gone","name":"","deleted":true,"deletedAt":456,
+               "clientUpdatedAt":123,"updatedAt":456,"textLen":0,"style":{}}
+            ]}
+        """.trimIndent()
+        val list = SubtitleSync.parseSubtitleList(raw)
+        assertEquals(1, list.size)
+        assertTrue(list[0].deleted)
+        assertEquals(456L, list[0].deletedAt)
+        assertEquals(123L, list[0].clientUpdatedAt)
+        assertNull(list[0].style)
+    }
 }

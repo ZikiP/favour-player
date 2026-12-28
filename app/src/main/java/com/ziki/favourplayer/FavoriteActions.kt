@@ -21,10 +21,13 @@ object FavoriteActions {
 
     /** 返回切换后的新值。 */
     fun toggle(context: Context, id: String): Boolean {
-        val next = !isFavorite(context, id)
-        FavoriteStore(context).set(id, next)
+        val store = FavoriteStore(context)
+        val cached = SyncStore(context).loadCached()
+        val item = cached?.items?.firstOrNull { it.id == id }
+        val next = !(store.all()[id] ?: item?.favorite ?: false)
+        store.set(id, next, item?.favoriteRevision ?: 0L)
         // 让资料库/卡片立刻反映变化。loadCached 已叠加本地覆盖。
-        SyncStore(context).loadCached()?.let(SyncBus::publishSnapshot)
+        cached?.let(SyncBus::publishSnapshot)
         pushAsync(context)
         return next
     }
@@ -36,7 +39,12 @@ object FavoriteActions {
             runCatching {
                 val config = SyncStore(context).loadPullConfig()
                 if ((config.url.isNotBlank() || config.lanUrl.isNotBlank()) && config.token.isNotBlank()) {
-                    FavoriteSync.push(context, config)
+                    val confirmed = FavoriteSync.push(context, config)
+                    if (confirmed.isNotEmpty()) {
+                        val appContext = context.applicationContext
+                        SyncStore(appContext).applyFavoriteStates(confirmed)
+                            ?.let(SyncBus::publishSnapshot)
+                    }
                 }
             }
         }

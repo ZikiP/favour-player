@@ -1,5 +1,6 @@
 package com.ziki.favourplayer
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,5 +41,19 @@ class HighlightSyncTest {
     fun remoteTombstoneWithNewerStampStillApplies() {
         // at=0 的删除墓碑靠时间戳裁决，比本机新就要落地删掉
         assertTrue(HighlightSync.shouldApplyRemote(100L, 101L))
+    }
+
+    @Test
+    fun parseHighlightRecordReadsRevisionAndTombstone() {
+        val normal = HighlightSync.parseHighlightRecord(
+            """{"key":"k","at":12.5,"clientUpdatedAt":100,"updatedAt":200,"revision":9}""",
+        )!!
+        assertEquals(12_500L, normal.atMs)
+        assertEquals(9L, normal.revision)
+        assertEquals(false, normal.pending)
+
+        val tombstone = HighlightSync.parseHighlightRecord("""{"at":0,"clientUpdatedAt":3,"revision":10}""")!!
+        assertEquals(0L, tombstone.atMs)
+        assertEquals(10L, tombstone.revision)
     }
 }

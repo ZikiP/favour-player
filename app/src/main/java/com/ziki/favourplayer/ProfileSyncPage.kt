@@ -42,6 +42,7 @@ import java.util.Locale
 fun ProfileSyncPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val paused = CleanMode.writesPaused
     var status by remember { mutableStateOf(ProfileSync.status(context)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -135,6 +136,14 @@ fun ProfileSyncPage(onBack: () -> Unit) {
             fontSize = 12.sp,
             lineHeight = 17.sp,
         )
+        if (paused) {
+            Text(
+                text = "干净模式下已暂停同步写入：不能上传、恢复、复制或删除设备记录，关闭干净模式后自动恢复。",
+                color = PlayerColors.Accent,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
+        }
 
         Button(
             onClick = {
@@ -145,7 +154,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp),
-            enabled = !busy && status.configured,
+            enabled = !busy && status.configured && !paused,
             shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = PlayerColors.Accent,
@@ -169,7 +178,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp),
-            enabled = !busy && status.configured,
+            enabled = !busy && status.configured && !paused,
             shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PlayerColors.Text),
         ) {
@@ -193,14 +202,13 @@ fun ProfileSyncPage(onBack: () -> Unit) {
                     if (confirmingDelete) PlayerColors.Danger else PlayerColors.Border,
                     RoundedCornerShape(10.dp),
                 )
-                .clickable(enabled = !busy && status.configured) {
+                .clickable(enabled = !busy && status.configured && !paused) {
                     if (!confirmingDelete) {
                         confirmingDelete = true
                     } else {
                         confirmingDelete = false
                         run {
-                            ProfileSync.forget(context)
-                            "已删除服务端记录"
+                            if (ProfileSync.forget(context)) "已删除服务端记录" else "删除失败或已暂停"
                         }
                     }
                 },
@@ -276,7 +284,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
                                         "已复制到本机，回到上一页后点「从服务端恢复」生效"
                                     }
                                 },
-                                enabled = !busy,
+                                enabled = !busy && !paused,
                             ) {
                                 Text("复制到本机", color = PlayerColors.Accent, fontSize = 12.sp)
                             }
@@ -288,7 +296,7 @@ fun ProfileSyncPage(onBack: () -> Unit) {
                                         "已删除 ${device.displayLabel}"
                                     }
                                 },
-                                enabled = !busy,
+                                enabled = !busy && !paused,
                             ) {
                                 Text("删除", color = PlayerColors.Danger, fontSize = 12.sp)
                             }

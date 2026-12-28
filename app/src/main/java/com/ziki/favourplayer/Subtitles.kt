@@ -275,6 +275,12 @@ object SubtitleParser {
     }
 }
 
+data class PendingSubtitleDelete(
+    val contentKey: String,
+    val clientUpdatedAt: Long,
+    val baseRevision: Long = 0L,
+)
+
 class SubtitleStore(context: Context) {
 
     private val appContext = context.applicationContext
@@ -310,6 +316,9 @@ class SubtitleStore(context: Context) {
                 .putString(textKey(key), fileName)
                 .putString(nameKey(key), name)
                 .putLong(localAtKey(key), System.currentTimeMillis())
+                // 重新加载/恢复字幕是新的本地修改，清掉旧墓碑与待删标记
+                .remove(deletedAtKey(key))
+                .remove(deletePendingKey(key))
                 .apply()
         }
     }
@@ -360,7 +369,99 @@ class SubtitleStore(context: Context) {
         prefs.edit().putLong(sharedAtKey(key), at).apply()
     }
 
+    /** 该字幕已知的服务端修订号，用于上传/删除时的乐观并发 baseRevision。 */
+    fun sharedRevision(key: String): Long =
+        if (key.isBlank()) 0L else prefs.getLong(sharedRevKey(key), 0L)
+
+    fun saveSharedRevision(key: String, revision: Long) {
+        if (key.isBlank() || revision < 0L) return
+        prefs.edit().putLong(sharedRevKey(key), revision).apply()
+    }
+
+    /** 该字幕已知的删除版本（本地删除或服务端墓碑），用于阻止旧内容复活。 */
+    fun deletedAt(key: String): Long =
+        if (key.isBlank()) 0L else prefs.getLong(deletedAtKey(key), 0L)
+
+    /** 还没成功同步到服务端的本地删除（带删除版本与已知修订号）。 */
+    fun pendingDeletes(): List<PendingSubtitleDelete> {
+        val suffix = "\u0000deletePending"
+        return prefs.all.entries
+            .mapNotNull { entry ->
+                val value = entry.value as? Long ?: return@mapNotNull null
+                if (!entry.key.endsWith(suffix) || value <= 0L) return@mapNotNull null
+                val contentKey = entry.key.removeSuffix(suffix)
+                PendingSubtitleDelete(
+                    contentKey = contentKey,
+                    clientUpdatedAt = value,
+                    baseRevision = prefs.getLong(deletePendingBaseKey(contentKey), 0L),
+                )
+            }
+    }
+
+    /**
+     * 本地删除字幕：清掉本地正文与共享时间，记录删除版本并进入待推队列。
+     * 离线时也会保留，等下一次同步补推墓碑，避免旧设备把字幕重新传回来。
+     */
+    fun markPendingDelete(key: String, at: Long = System.currentTimeMillis()): Long {
+        if (key.isBlank()) return 0L
+        val stamp = maxOf(at.coerceAtLeast(0L), deletedAt(key) + 1L)
+        val baseRevision = sharedRevision(key)
+        clearLocalContent(key)
+        prefs.edit()
+            .putLong(deletedAtKey(key), stamp)
+            .putLong(deletePendingKey(key), stamp)
+            .putLong(deletePendingBaseKey(key), baseRevision)
+            .apply()
+        return stamp
+    }
+
+    /** 待推删除得到服务端确认后清掉队列项；保留 deletedAt 墓碑版本。 */
+    fun confirmPendingDelete(key: String, sentAt: Long) {
+        if (key.isBlank()) return
+        if (prefs.getLong(deletePendingKey(key), -1L) == sentAt) {
+            prefs.edit()
+                .remove(deletePendingKey(key))
+                .remove(deletePendingBaseKey(key))
+                .apply()
+        }
+    }
+
+    /** 采纳服务端删除墓碑：清掉本地旧字幕并记下删除版本与修订号。 */
+    fun recordRemoteDelete(key: String, at: Long, revision: Long = 0L) {
+        if (key.isBlank()) return
+        val version = maxOf(at.coerceAtLeast(0L), deletedAt(key))
+        clearLocalContent(key)
+        val pending = prefs.getLong(deletePendingKey(key), 0L)
+        val edit = prefs.edit().putLong(deletedAtKey(key), version)
+        if (revision > 0L) edit.putLong(sharedRevKey(key), revision)
+        if (pending > 0L && pending <= version) {
+            edit.remove(deletePendingKey(key)).remove(deletePendingBaseKey(key))
+        }
+        edit.apply()
+    }
+
+    /** 远端正常字幕生效或本地重新加载后清掉墓碑标记，允许之后重新共享。 */
+    fun clearDeleted(key: String) {
+        if (key.isBlank()) return
+        prefs.edit()
+            .remove(deletedAtKey(key))
+            .remove(deletePendingKey(key))
+            .remove(deletePendingBaseKey(key))
+            .apply()
+    }
+
     fun clear(key: String) {
+        if (key.isBlank()) return
+        clearLocalContent(key)
+        prefs.edit()
+            .remove(deletedAtKey(key))
+            .remove(deletePendingKey(key))
+            .remove(deletePendingBaseKey(key))
+            .remove(sharedRevKey(key))
+            .apply()
+    }
+
+    private fun clearLocalContent(key: String) {
         if (key.isBlank()) return
         prefs.getString(textKey(key), null)?.let { name ->
             runCatching { File(dir, name).delete() }
@@ -384,6 +485,10 @@ class SubtitleStore(context: Context) {
     private fun textKey(key: String) = "$key\u0000text"
     private fun sharedAtKey(key: String) = "$key\u0000sharedAt"
     private fun localAtKey(key: String) = "$key\u0000localAt"
+    private fun deletedAtKey(key: String) = "$key\u0000deletedAt"
+    private fun deletePendingKey(key: String) = "$key\u0000deletePending"
+    private fun deletePendingBaseKey(key: String) = "$key\u0000deletePendingBase"
+    private fun sharedRevKey(key: String) = "$key\u0000sharedRevision"
 }
 
 object SubtitleLoader {

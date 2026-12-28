@@ -172,7 +172,7 @@ fun PlayerScreen(
     }
 
     fun uploadSubtitle(name: String, text: String) {
-        if (contentKey.isBlank() || CleanMode.enabled) return
+        if (contentKey.isBlank() || CleanMode.writesPaused) return
         val config = SyncStore(context).loadPullConfig()
         if (config.url.isBlank() || config.token.isBlank()) return
         val style = subtitleStyle
@@ -180,6 +180,7 @@ fun PlayerScreen(
             val ok = SubtitleSync.upload(
                 config, contentKey, name, text, style,
                 subtitleStore.localAt(contentKey),
+                subtitleStore.sharedRevision(contentKey),
             )
             if (!ok) notifyUploadFailed()
         }
@@ -187,7 +188,7 @@ fun PlayerScreen(
 
     // 只调样式时，正文带本地已有的（没有就留空，服务端保留旧正文）。
     fun uploadSubtitleStyle(style: SubtitleStyle) {
-        if (contentKey.isBlank() || CleanMode.enabled) return
+        if (contentKey.isBlank() || CleanMode.writesPaused) return
         val config = SyncStore(context).loadPullConfig()
         if (config.url.isBlank() || config.token.isBlank()) return
         scope.launch(Dispatchers.IO) {
@@ -196,16 +197,18 @@ fun PlayerScreen(
                 config, contentKey,
                 local?.first.orEmpty(), local?.second.orEmpty(), style,
                 subtitleStore.localAt(contentKey),
+                subtitleStore.sharedRevision(contentKey),
             )
             if (!ok) notifyUploadFailed()
         }
     }
 
     fun deleteSharedSubtitle() {
-        if (contentKey.isBlank() || CleanMode.enabled) return
+        if (contentKey.isBlank() || CleanMode.writesPaused) return
+        subtitleStore.markPendingDelete(contentKey)
         val config = SyncStore(context).loadPullConfig()
         if (config.url.isBlank() || config.token.isBlank()) return
-        scope.launch(Dispatchers.IO) { SubtitleSync.delete(config, contentKey) }
+        scope.launch(Dispatchers.IO) { SubtitleSync.pushPendingDeletes(config, subtitleStore) }
     }
 
     // 先加载本地已有字幕（私有副本，其次旧 URI 记录），离线也能秒显。
@@ -338,8 +341,8 @@ fun PlayerScreen(
     /** 把当前进度推给服务端；position=0 表示从头播/看完的清除标记。 */
     fun pushProgress(positionMs: Long, durationMs: Long) {
         if (workKey.isBlank() || CleanMode.enabled) return
-        val stamp = playbackStore.load(contentKey)?.updatedAt ?: System.currentTimeMillis()
-        ProgressSync.push(context, workKey, positionMs, durationMs, stamp)
+        val stamp = playbackStore.record(contentKey)?.updatedAt ?: System.currentTimeMillis()
+        ProgressSync.push(context, workKey, positionMs, durationMs, stamp, contentKey)
     }
 
     /**
@@ -353,10 +356,10 @@ fun PlayerScreen(
         val position = player.currentPosition
         if (duration <= 0L || position <= 0L || player.playbackState == Player.STATE_ENDED) return
         playbackStore.save(contentKey, position, duration)
-        val stamp = playbackStore.load(contentKey)?.updatedAt ?: System.currentTimeMillis()
+        val stamp = playbackStore.record(contentKey)?.updatedAt ?: System.currentTimeMillis()
         if (workKey.isBlank()) return
         ProgressFlushScope.launch {
-            ProgressSync.push(context, workKey, position, duration, stamp)
+            ProgressSync.push(context, workKey, position, duration, stamp, contentKey)
         }
     }
 
@@ -564,8 +567,30 @@ fun PlayerScreen(
         if (CleanMode.enabled) return@LaunchedEffect
         val remote = withContext(Dispatchers.IO) { SubtitleSync.download(config, contentKey) }
             ?: return@LaunchedEffect
-        if (!SubtitleSync.shouldApplyRemote(subtitleStore.localAt(contentKey), remote)) {
+        val remoteAt = SubtitleSync.remoteVersion(remote.clientUpdatedAt, remote.updatedAt)
+        val localRev = subtitleStore.sharedRevision(contentKey)
+        val hasLocal = subtitleStore.localAt(contentKey) > 0L || subtitleStore.loadText(contentKey) != null
+        if (remote.deleted) {
+            // 远端墓碑覆盖本地旧字幕：清掉本地内容，不再显示旧字幕
+            val clear = SubtitleSync.shouldClearLocalForTombstoneRevision(
+                localRev,
+                remote.revision,
+                hasLocal,
+            ) ?: SubtitleSync.shouldClearLocalForTombstone(subtitleStore.localAt(contentKey), remoteAt)
+            if (clear) {
+                caption = null
+                subtitleStore.recordRemoteDelete(contentKey, remoteAt, remote.revision)
+            }
             return@LaunchedEffect
+        }
+        if (remote.revision > 0L) {
+            if (hasLocal && remote.revision <= localRev) return@LaunchedEffect
+        } else {
+            val deletedAt = subtitleStore.deletedAt(contentKey)
+            if (deletedAt > 0L && remoteAt <= deletedAt) return@LaunchedEffect
+            if (!SubtitleSync.shouldApplyRemote(subtitleStore.localAt(contentKey), remote)) {
+                return@LaunchedEffect
+            }
         }
         if (remote.text.isNotBlank()) {
             val cues = withContext(Dispatchers.IO) { SubtitleParser.parse(remote.text) }
@@ -574,6 +599,7 @@ fun PlayerScreen(
                 subtitleStore.saveText(contentKey, remote.name, remote.text)
             }
         }
+        subtitleStore.clearDeleted(contentKey)
         remote.style?.let { style ->
             subtitleStyle = style
             subtitleStyleStore.save(contentKey, style)
@@ -583,6 +609,7 @@ fun PlayerScreen(
             subtitleStore.markLocalAt(contentKey, remote.clientUpdatedAt)
         }
         if (remote.updatedAt > 0L) subtitleStore.saveSharedAt(contentKey, remote.updatedAt)
+        if (remote.revision > 0L) subtitleStore.saveSharedRevision(contentKey, remote.revision)
     }
 
     var controlsVisible by remember { mutableStateOf(true) }
@@ -987,8 +1014,11 @@ fun PlayerScreen(
                 onPickSubtitle = { subtitlePicker.launch(arrayOf("*/*")) },
                 onClearSubtitle = {
                     caption = null
-                    subtitleStore.clear(contentKey)
-                    deleteSharedSubtitle()
+                    if (CleanMode.writesPaused) {
+                        subtitleStore.clear(contentKey)
+                    } else {
+                        deleteSharedSubtitle()
+                    }
                 },
                 onOpenSubtitleSettings = { showSubtitleSettings = true },
                 controlBottom = controlBottomDp,

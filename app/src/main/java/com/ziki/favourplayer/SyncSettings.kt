@@ -243,6 +243,7 @@ fun SyncSettingsPage(
 }
 
 private fun pullStatusText(state: LibraryUiState): String {
+    if (CleanMode.writesPaused) return "同步已暂停（干净模式）"
     val pulledAt = (state.lastPulledAt ?: state.lastReceivedAt)?.takeIf { it > 0L }
     val dataAt = state.lastReceivedAt?.takeIf { it > 0L }
     return when {

@@ -1,5 +1,6 @@
 package com.ziki.favourplayer
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,5 +46,21 @@ class ProgressSyncTest {
         assertFalse(a == c)
         assertFalse(a.contains("ABC"))
         assertTrue(a.matches(Regex("[a-f0-9]{24}")))
+    }
+
+    @Test
+    fun parseRecordReadsRevisionAndTombstone() {
+        val normal = ProgressSync.parseRecord(
+            """{"position":12.5,"duration":100,"clientUpdatedAt":1,"updatedAt":2,"revision":8}""",
+        )!!
+        assertEquals(12.5, normal.positionSec, 0.001)
+        assertEquals(100.0, normal.durationSec, 0.001)
+        assertEquals(8L, normal.revision)
+
+        val cleared = ProgressSync.parseRecord(
+            """{"position":0,"duration":100,"clientUpdatedAt":3,"updatedAt":4,"revision":9}""",
+        )!!
+        assertEquals(0.0, cleared.positionSec, 0.001)
+        assertEquals(9L, cleared.revision)
     }
 }

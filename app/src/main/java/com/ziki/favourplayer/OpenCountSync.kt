@@ -16,7 +16,7 @@ import java.io.IOException
 object OpenCountSync {
 
     internal fun push(context: Context, config: PullConfig) {
-        if (CleanMode.enabled) return
+        if (CleanMode.writesPaused) return
         val base = PullClient.normalizeBase(config.url)
             ?: throw PullException("请填写有效的中间服务地址")
         if (config.token.isBlank()) throw PullException("请填写中间服务令牌")
@@ -44,6 +44,10 @@ object OpenCountSync {
                             200 -> done[id] = delta
                             404 -> done[id] = delta // 服务端已没有这条收藏，本地记录也没必要再留
                             401 -> throw PullException("令牌无效")
+                            403 -> {
+                                CleanMode.setRemote(true)
+                                throw PullException("服务端已开启干净模式，已暂停同步")
+                            }
                             else -> throw PullException("推送播放次数失败：HTTP ${response.code}")
                         }
                     }

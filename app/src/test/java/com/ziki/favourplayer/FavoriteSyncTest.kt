@@ -49,4 +49,28 @@ class FavoriteSyncTest {
     fun `无变更时原样返回`() {
         assertEquals(snapshot, FavoriteStore.applyTo(snapshot, emptyMap()))
     }
+
+    @Test
+    fun `待推队列带时间戳并兼容旧布尔格式`() {
+        val legacy = FavoriteStore.decodeChanges("""{"a":true,"b":false}""")
+        assertEquals(FavoriteChange(true, 0L, 0L), legacy["a"])
+        assertEquals(FavoriteChange(false, 0L, 0L), legacy["b"])
+
+        val encoded = FavoriteStore.encodeChanges(
+            mapOf("a" to FavoriteChange(false, 1234L, 7L)),
+        )
+        assertEquals(
+            mapOf("a" to FavoriteChange(false, 1234L, 7L)),
+            FavoriteStore.decodeChanges(encoded),
+        )
+        assertEquals(emptyMap<String, FavoriteChange>(), FavoriteStore.decodeChanges("not json"))
+    }
+
+    @Test
+    fun `同一毫秒重复点击时间戳严格递增`() {
+        assertEquals(1000L, FavoriteStore.nextTimestamp(0L, 1000L))
+        assertEquals(1001L, FavoriteStore.nextTimestamp(1000L, 1000L))
+        assertEquals(2000L, FavoriteStore.nextTimestamp(1000L, 2000L))
+        assertEquals(1L, FavoriteStore.nextTimestamp(-5L, 0L))
+    }
 }

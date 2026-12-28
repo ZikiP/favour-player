@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 data class PullResult(val snapshot: LibrarySnapshot, val cleanMode: Boolean = false)
 
-data class PullTestResult(val count: Int)
+data class PullTestResult(val count: Int, val cleanMode: Boolean = false)
 
 class PullException(message: String) : Exception(message)
 
@@ -27,6 +27,15 @@ object PullClient {
         // 这里对私有地址强制直连，公网地址仍然按系统代理走。
         .proxySelector(PrivateDirectProxySelector)
         .build()
+
+    /** 干净模式探测只做前置判断，用短超时避免拖慢启动恢复或离线上传。 */
+    private val privacyClient by lazy {
+        client.newBuilder()
+            .connectTimeout(1500, TimeUnit.MILLISECONDS)
+            .readTimeout(2000, TimeUnit.MILLISECONDS)
+            .callTimeout(3000, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     fun pull(context: Context, config: PullConfig): PullResult {
         val base = normalizeBase(config.url)
@@ -84,14 +93,25 @@ object PullClient {
                 SyncBus.publishSnapshot(saved)
                 // 同一次「同步」里把本机偏好也推上去。
                 // 放在这里同步等完成，网页的「同步于」才会立刻变成当前时间。
-                runCatching { ProfileSync.upload(context) }
-                // 点爱心时先改本地、离线也能用；这里把还没推上去的变更补推。
-                // 用局部 PATCH，成功一条清一条，失败留着下次再试。
+                // 服务端干净模式下所有自动写入都必须跳过，连偏好也不上传。
+                var resultSnapshot = saved
                 if (!cleanMode) {
-                    runCatching { FavoriteSync.push(context, config) }
+                    runCatching { ProfileSync.upload(context) }
+                    // 点爱心时先改本地、离线也能用；这里把还没推上去的变更补推。
+                    // 用局部 PATCH，成功一条清一条，失败留着下次再试；
+                    // 服务端返回的权威值（旧时间戳被跳过时）要采纳回本地缓存。
+                    val confirmedFavorites = runCatching { FavoriteSync.push(context, config) }
+                        .getOrNull()
+                        .orEmpty()
+                    if (confirmedFavorites.isNotEmpty()) {
+                        SyncStore(context).applyFavoriteStates(confirmedFavorites)?.let { updated ->
+                            resultSnapshot = updated
+                            SyncBus.publishSnapshot(updated)
+                        }
+                    }
                     runCatching { OpenCountSync.push(context, config) }
                 }
-                return PullResult(saved, cleanMode)
+                return PullResult(resultSnapshot, cleanMode)
             }
         } catch (error: PullException) {
             throw error
@@ -99,6 +119,32 @@ object PullClient {
             throw PullException(connectionMessage(error))
         } catch (error: Throwable) {
             throw PullException(error.message ?: "拉取失败")
+        }
+    }
+
+    /** 只读查询服务端干净模式状态：true/false，失败或旧服务不支持返回 null。 */
+    fun fetchCleanMode(config: PullConfig): Boolean? {
+        val base = normalizeBase(config.url) ?: return null
+        if (config.token.isBlank()) return null
+        val request = try {
+            Request.Builder()
+                .url("$base/api/privacy")
+                .header("Authorization", "Bearer ${config.token}")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return try {
+            privacyClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val raw = response.body?.string().orEmpty()
+                if (raw.isBlank()) return null
+                runCatching { JSONObject(raw).optBoolean("cleanMode") }.getOrNull()
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -134,7 +180,10 @@ object PullClient {
                     val root = JSONObject(raw)
                     root.optJSONArray("items")?.length() ?: root.optInt("count", 0)
                 }.getOrElse { throw PullException("中间服务数据格式不正确") }
-                return PullTestResult(count)
+                val cleanMode = runCatching {
+                    JSONObject(raw).optBoolean("cleanMode")
+                }.getOrDefault(false)
+                return PullTestResult(count, cleanMode)
             }
         } catch (error: PullException) {
             throw error

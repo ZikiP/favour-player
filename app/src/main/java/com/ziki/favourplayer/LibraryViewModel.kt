@@ -39,6 +39,8 @@ data class LibraryUiState(
     val subtitlePushedCount: Int = 0,
     /** 这次同步从服务端拉下来的字幕数 */
     val subtitlePulledCount: Int = 0,
+    /** 这次同步识别并清理的远端删除字幕数 */
+    val subtitleDeletedCount: Int = 0,
     /** 字幕同步完成的时刻，用于界面区分「这次带回来多少」 */
     val subtitleSyncedAt: Long? = null,
 )
@@ -206,7 +208,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
      * 失败不影响收藏本身的同步结果，只是数量上不体现。
      */
     private fun syncSubtitles(config: PullConfig, snapshot: LibrarySnapshot) {
-        if (CleanMode.enabled) return
+        if (CleanMode.writesPaused) return
         val urls = snapshot.items.map { it.url }.filter { it.isNotBlank() }
         if (urls.isEmpty()) return
         if (subtitleJob?.isActive == true) return
@@ -221,6 +223,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             state = state.copy(
                 subtitlePushedCount = result.pushed,
                 subtitlePulledCount = result.updated,
+                subtitleDeletedCount = result.deleted,
                 subtitleSyncedAt = System.currentTimeMillis(),
             )
         }
@@ -232,7 +235,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
      * 失败不影响收藏本身的同步结果。
      */
     private fun syncHighlights(config: PullConfig, snapshot: LibrarySnapshot) {
-        if (CleanMode.enabled) return
+        if (CleanMode.writesPaused) return
         if (highlightJob?.isActive == true) return
         highlightJob = viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -269,6 +272,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             }
             fun line(label: String, result: Result<PullTestResult>?) = when {
                 result == null -> "$label：未填写"
+                result.isSuccess && result.getOrNull()?.cleanMode == true ->
+                    "$label：正常 · 已暂停（干净模式）"
                 result.isSuccess -> "$label：正常 · ${result.getOrNull()?.count} 条"
                 else -> "$label：${result.exceptionOrNull()?.message ?: "连不上"}"
             }

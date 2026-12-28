@@ -2,6 +2,7 @@ package com.ziki.favourplayer
 
 import android.content.Context
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
@@ -64,6 +65,37 @@ class SyncStore(context: Context) {
         val counts = OpenCountStore(appContext)
         counts.cleanup(snapshot)
         return FavoriteStore(appContext).apply(counts.apply(snapshot))
+    }
+
+    /**
+     * 服务端确认后的最爱状态写回本地缓存，再叠加剩余待推变更。
+     * 用于局部 PATCH 成功后（含冲突时采纳服务端更新的值）保持缓存与界面一致。
+     */
+    @Synchronized
+    fun applyFavoriteStates(states: Map<String, FavoriteState>): LibrarySnapshot? {
+        if (states.isEmpty()) return loadCached()
+        if (!cacheFile.isFile) return null
+        val raw = runCatching { cacheFile.readText() }.getOrNull() ?: return null
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val items = root.optJSONArray("items") ?: return loadCached()
+        var changed = false
+        for (index in 0 until items.length()) {
+            val entry = items.optJSONObject(index) ?: continue
+            val id = entry.optString("id").ifBlank { entry.optString("url") }
+            val state = states[id] ?: continue
+            if (entry.optBoolean("favorite") != state.favorite) {
+                entry.put("favorite", state.favorite)
+                changed = true
+            }
+            if (state.revision > 0L && entry.optLong("favoriteRevision", 0L) != state.revision) {
+                entry.put("favoriteRevision", state.revision)
+                changed = true
+            }
+        }
+        if (changed) {
+            runCatching { writeAtomically(root.toString()) }
+        }
+        return loadCached()
     }
 
     /**

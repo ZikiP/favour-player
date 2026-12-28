@@ -193,6 +193,10 @@ object ProfileClient {
             PullClient.client.newCall(request).execute().use { response ->
                 when {
                     response.code == 401 -> throw ProfileException("令牌无效")
+                    response.code == 403 -> {
+                        CleanMode.setRemote(true)
+                        throw ProfileException("服务端已开启干净模式，已暂停同步")
+                    }
                     response.isSuccessful -> return
                     else -> throw ProfileException("上传失败：HTTP ${response.code}")
                 }
@@ -246,6 +250,10 @@ object ProfileClient {
             .build()
         try {
             PullClient.client.newCall(request).execute().use { response ->
+                if (response.code == 403) {
+                    CleanMode.setRemote(true)
+                    throw ProfileException("服务端已开启干净模式，已暂停同步")
+                }
                 if (!response.isSuccessful) {
                     throw ProfileException("复制失败：HTTP ${response.code}")
                 }
@@ -266,6 +274,10 @@ object ProfileClient {
             .build()
         try {
             PullClient.client.newCall(request).execute().use { response ->
+                if (response.code == 403) {
+                    CleanMode.setRemote(true)
+                    throw ProfileException("服务端已开启干净模式，已暂停同步")
+                }
                 if (!response.isSuccessful && response.code != 404) {
                     throw ProfileException("删除失败：HTTP ${response.code}")
                 }
@@ -379,8 +391,10 @@ object ProfileSync {
         val appContext = context.applicationContext
         val prefs = prefs(appContext)
         if (prefs.getBoolean(KEY_RESTORED, false)) return false
+        if (CleanMode.writesPaused) return false
         val config = SyncStore(appContext).loadPullConfig()
         if (config.url.isBlank() || config.token.isBlank()) return false
+        if (serverCleanMode(config)) return false
 
         val deviceId = DeviceIdentity.id(appContext)
         return try {
@@ -411,8 +425,8 @@ object ProfileSync {
         val appContext = context.applicationContext
         val prefs = prefs(appContext)
         // 干净模式：偏好里有「按作品单独调过的字幕样式」，key 就是片源地址，
-        // 上传上去等于暴露看过哪些片，所以不推
-        if (CleanMode.enabled) {
+        // 上传上去等于暴露看过哪些片，所以不推；服务端干净模式同样暂停写入
+        if (CleanMode.writesPaused) {
             Log.i(TAG, "profile upload skipped: clean mode")
             return false
         }
@@ -425,6 +439,11 @@ object ProfileSync {
         // 否则会用默认值把服务端已有的配置盖掉
         if (!force && !prefs.getBoolean(KEY_RESTORED, false)) {
             Log.i(TAG, "profile upload skipped: restore not settled")
+            return false
+        }
+        // 还没拉取过时服务端干净模式可能尚未同步到本机，上传前再只读确认一次
+        if (serverCleanMode(config)) {
+            Log.i(TAG, "profile upload skipped: server clean mode")
             return false
         }
 
@@ -458,7 +477,13 @@ object ProfileSync {
     /** 手动从服务端拉取并覆盖本地，返回是否成功。 */
     fun pullNow(context: Context): Result<Boolean> {
         val appContext = context.applicationContext
+        if (CleanMode.writesPaused) {
+            return Result.failure(ProfileException("干净模式下已暂停同步"))
+        }
         val config = SyncStore(appContext).loadPullConfig()
+        if (serverCleanMode(config)) {
+            return Result.failure(ProfileException("服务端已开启干净模式，已暂停同步"))
+        }
         return runCatching {
             val settings = ProfileClient.download(config, DeviceIdentity.id(appContext))
                 ?: return Result.success(false)
@@ -475,10 +500,22 @@ object ProfileSync {
         }
     }
 
-    fun forget(context: Context) {
+    /** 手动删除服务端记录；干净模式下统一拒绝，返回是否真的删干净。 */
+    fun forget(context: Context): Boolean {
         val appContext = context.applicationContext
-        runCatching {
-            ProfileClient.delete(SyncStore(appContext).loadPullConfig(), DeviceIdentity.id(appContext))
+        if (CleanMode.writesPaused) {
+            Log.i(TAG, "profile delete skipped: clean mode")
+            return false
+        }
+        val config = SyncStore(appContext).loadPullConfig()
+        if (serverCleanMode(config)) return false
+        val deleted = runCatching {
+            ProfileClient.delete(config, DeviceIdentity.id(appContext))
+            true
+        }.getOrDefault(false)
+        if (!deleted) {
+            prefs(appContext).edit().putString(KEY_LAST_ERROR, "删除服务端记录失败").apply()
+            return false
         }
         prefs(appContext).edit()
             .remove(KEY_LAST_UPLOAD)
@@ -486,6 +523,14 @@ object ProfileSync {
             .remove(KEY_LAST_ERROR)
             .putString(KEY_LAST_RESULT, "已删除服务端记录")
             .apply()
+        return true
+    }
+
+    /** 只读确认服务端干净模式；开启时同步记录到全局状态，失败/旧服务返回 false。 */
+    private fun serverCleanMode(config: PullConfig): Boolean {
+        val remote = PullClient.fetchCleanMode(config) ?: return false
+        CleanMode.setRemote(remote)
+        return remote
     }
 
     private fun prefs(context: Context) =
