@@ -22,27 +22,27 @@ object OpenCountSync {
         if (config.token.isBlank()) throw PullException("请填写中间服务令牌")
 
         val store = OpenCountStore(context)
-        val pending = store.pending()
+        val pending = store.pendingRequests()
         if (pending.isEmpty()) return
 
-        val done = mutableMapOf<String, Int>()
+        val done = mutableListOf<OpenCountStore.PendingRequest>()
         try {
-            for ((id, delta) in pending) {
+            for (request in pending) {
                 val body = JSONObject()
-                    .put("id", id)
-                    .put("delta", delta)
+                    .put("id", request.id)
+                    .put("delta", request.delta)
+                    .put("requestId", request.requestId)
                     .toString()
                     .toRequestBody("application/json".toMediaType())
-                val request = Request.Builder()
+                val httpRequest = Request.Builder()
                     .url("$base/api/items/open-count")
                     .header("Authorization", "Bearer ${config.token}")
                     .patch(body)
                     .build()
                 try {
-                    PullClient.client.newCall(request).execute().use { response ->
+                    PullClient.client.newCall(httpRequest).execute().use { response ->
                         when (response.code) {
-                            200 -> done[id] = delta
-                            404 -> done[id] = delta // 服务端已没有这条收藏，本地记录也没必要再留
+                            200, 404 -> done += request // 404：服务端已没有这条收藏，无需再推
                             401 -> throw PullException("令牌无效")
                             403 -> {
                                 CleanMode.setRemote(true)
@@ -52,12 +52,15 @@ object OpenCountSync {
                         }
                     }
                 } catch (error: IOException) {
+                    // 响应丢失时请求保持原 requestId 留在队列，下次重试由服务端幂等去重
                     throw PullException(PullClient.connectionMessageForPush(error))
                 }
             }
         } finally {
-            // 中途失败也要确认掉已成功的部分，避免下次重复累加
-            for ((id, amount) in done) store.confirmed(id, amount)
+            // 中途失败也要确认掉已成功的部分；只确认这一条 requestId，不误清后来新点的播放
+            for (request in done) {
+                store.confirmRequest(request.id, request.requestId, request.delta)
+            }
         }
     }
 }

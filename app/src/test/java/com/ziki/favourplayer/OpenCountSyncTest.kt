@@ -96,6 +96,29 @@ class OpenCountSyncTest {
     }
 
     @Test
+    fun `旧版待推增量生成稳定 requestId 且编码解码保留请求`() {
+        val legacy = OpenCountStore.decodeCounts("""{"a":{"c":1,"d":2}}""")
+        val entry = legacy["a"]!!
+        assertEquals(1, entry.confirmed)
+        assertEquals(2, entry.delta)
+        assertEquals(
+            listOf(OpenCountStore.PendingCount(OpenCountStore.legacyRequestId("a"), 2)),
+            entry.requests,
+        )
+        assertEquals(legacy, OpenCountStore.decodeCounts(OpenCountStore.encodeCounts(legacy)))
+
+        val withPinned = OpenCountStore.LocalCount(
+            confirmed = 3,
+            delta = 1,
+            requests = listOf(OpenCountStore.PendingCount("req-stable", 1)),
+        )
+        val roundTrip = OpenCountStore.decodeCounts(
+            OpenCountStore.encodeCounts(mapOf("a" to withPinned)),
+        )
+        assertEquals(withPinned, roundTrip["a"])
+    }
+
+    @Test
     fun `按播放次数降序 相同按加入时间兜底`() {
         val groups = listOf(
             group("a", createdAt = 300L, openCount = 2),
