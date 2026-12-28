@@ -1,6 +1,7 @@
 # Favour Player
 
 > 三端统一的数据同步协议见 [../allinone-sync/services/favour-sync/SYNC_PROTOCOL.md](../allinone-sync/services/favour-sync/SYNC_PROTOCOL.md)。
+> 同步服务端源码唯一维护在 [../allinone-sync/services/favour-sync](../allinone-sync/services/favour-sync)；原独立仓库 `ZikiP/favour-sync` 已归档只读，不要再从旧仓库修改服务端。
 
 Android 资料库 + 直连播放器。收藏由 Favour 扩展推送到常驻的中间服务，App 只从中间服务拉取最新快照。
 
